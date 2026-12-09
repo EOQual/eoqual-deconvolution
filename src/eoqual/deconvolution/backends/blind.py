@@ -74,8 +74,8 @@ def _l0_image(Y, H, D, lam, beta_max=1e5):
     l'image observée (un départ par filtre inverse amplifierait un bruit
     que le seuillage L0 conserverait ensuite comme contours).
     """
-    absH2 = np.abs(H) ** 2
-    absD2 = sum(np.abs(d) ** 2 for d in D)
+    abs_H2 = np.abs(H) ** 2
+    abs_D2 = sum(np.abs(d) ** 2 for d in D)
     num0 = np.conj(H) * Y
     x = spfft.ifft2(Y).real
     beta = 2.0 * lam
@@ -85,7 +85,7 @@ def _l0_image(Y, H, D, lam, beta_max=1e5):
         mask = (g[0] ** 2 + g[1] ** 2) < lam / beta
         g = [np.where(mask, 0.0, gi) for gi in g]
         num = num0 + beta * sum(np.conj(d) * spfft.fft2(gi) for d, gi in zip(D, g))
-        x = spfft.ifft2(num / (absH2 + beta * absD2)).real
+        x = spfft.ifft2(num / (abs_H2 + beta * abs_D2)).real
         beta *= 2.0
     return x
 

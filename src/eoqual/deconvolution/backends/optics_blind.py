@@ -196,25 +196,25 @@ class _Evidence:
         G = 4 * np.sin(np.pi * fy) ** 2 + 4 * np.sin(np.pi * fx) ** 2
         self.keep = G > 0
         self.P = (np.abs(Y) ** 2 / y.size)[self.keep]
-        self.logG = np.log(G[self.keep])
+        self.log_G = np.log(G[self.keep])
         self.shape = y.shape
         self.beta_bounds = (float(beta), float(beta)) if beta is not None else beta_bounds
         b0 = float(beta) if beta is not None else 3.0
         self.state = np.array([b0, np.log(np.mean(self.P)) - 5.0])   # (β, log μ) chaud
 
     def _inner(self, a2):
-        P, logG, M = self.P, self.logG, self.P.size
+        P, log_G, M = self.P, self.log_G, self.P.size
 
         def f(z):
             beta, logmu = z
-            u = a2 * np.exp(-logmu - 0.5 * beta * logG)
+            u = a2 * np.exp(-logmu - 0.5 * beta * log_G)
             s = 1.0 + u
             q = P / s
             mq = q.mean()
             val = np.sum(np.log(s)) + M * np.log(mq)
-            dJds = 1.0 / s - (q / s) / mq            # ∂J/∂s_i
-            g_logmu = np.sum(dJds * (-u))
-            g_beta = np.sum(dJds * (-u) * 0.5 * logG)
+            dj_ds = 1.0 / s - (q / s) / mq            # ∂J/∂s_i
+            g_logmu = np.sum(dj_ds * (-u))
+            g_beta = np.sum(dj_ds * (-u) * 0.5 * log_G)
             return val, np.array([g_beta, g_logmu])
 
         best = None
@@ -236,7 +236,7 @@ class _Evidence:
         """σ du bruit au maximum de vraisemblance marginale pour cette PSF."""
         a2 = (np.abs(psf2otf(psf, self.shape)) ** 2)[self.keep]
         _, (beta, logmu) = self._inner(a2)
-        s = 1.0 + a2 * np.exp(-logmu - 0.5 * beta * self.logG)
+        s = 1.0 + a2 * np.exp(-logmu - 0.5 * beta * self.log_G)
         return float(np.sqrt(np.mean(self.P / s)))
 
 
@@ -244,12 +244,12 @@ def _fit_evidence(y, model: OpticalModel, n_starts: int, prior_std: dict | None,
     crit = _Evidence(y, beta)
     penalty = _prior_penalty(model, prior_std)
 
-    def J(theta):
+    def cost(theta):
         return crit(model.psf(theta)) + penalty(theta)
 
     best = None
     for s in model.starts(n_starts):
-        r = optimize.minimize(J, s, method="L-BFGS-B", bounds=model.bounds,
+        r = optimize.minimize(cost, s, method="L-BFGS-B", bounds=model.bounds,
                               options={"eps": 2e-3, "maxiter": 60})
         if best is None or r.fun < best.fun:
             best = r
@@ -288,11 +288,11 @@ def _refine_l0(y_unit, model: OpticalModel, theta0, n_outer=6, lam_l0=4e-3, lam_
         X = spfft.fft2(x)
         gx = [d * X for d in D]
 
-        def J(t):
+        def cost(t):
             H = psf2otf(model.psf(t), yw.shape)
             return float(sum(np.sum(np.abs(H * a - b) ** 2) for a, b in zip(gx, gy)) / yw.size)
 
-        theta = optimize.minimize(J, theta, method="L-BFGS-B", bounds=model.bounds,
+        theta = optimize.minimize(cost, theta, method="L-BFGS-B", bounds=model.bounds,
                                   options={"eps": 2e-3, "maxiter": 40}).x
         lam = max(lam * 0.9, lam_min)
     return theta

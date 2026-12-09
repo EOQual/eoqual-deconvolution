@@ -111,7 +111,7 @@ def _pnp(
         known[:ny, :nx] = True if pb.known is None else pb.known[:ny, :nx]
     filler = type(pb)(pb.y, pb.psf, pb.op, pb.domain, known, pb.saturated, pb.level)
     fill = filler.incomplete and not filler.known.all() or filler.saturated is not None
-    HtY = np.conj(H) * spfft.fft2(y)
+    Ht_Y = np.conj(H) * spfft.fft2(y)
     z = y.copy()
     u = np.zeros_like(y)
     x = y
@@ -124,8 +124,8 @@ def _pnp(
         target = z - u if admm else z
         if fill and k > 0:
             y_fill = filler.fill(pb.op.forward(z), y, level)
-            HtY = np.conj(H) * spfft.fft2(y_fill)
-        x = spfft.ifft2((HtY + alpha * spfft.fft2(target)) / (abs2 + alpha)).real
+            Ht_Y = np.conj(H) * spfft.fft2(y_fill)
+        x = spfft.ifft2((Ht_Y + alpha * spfft.fft2(target)) / (abs2 + alpha)).real
         v = x + u if admm else x
         z = den(v, float(sk))
         if admm:
