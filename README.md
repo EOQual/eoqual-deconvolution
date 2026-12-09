@@ -4,6 +4,8 @@
 
 # eoqual-deconvolution
 
+📖 **Documentation en ligne : <https://eoqual.github.io/eoqual-deconvolution/>** — documents techniques, notes de version et référence de l'API.
+
 Collection de méthodes de déconvolution d'images, pensée pour
 l'observation de la Terre : PSF connue (méthodes linéaires, itératives,
 variationnelles, Plug-and-Play) ou estimée (déconvolution aveugle),
