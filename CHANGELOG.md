@@ -6,7 +6,10 @@ Versions publiées et contenu de chacune.
 
 Non publié
 
-:   -   Référence technique découpée en documents spécialisés dans
+:   -   Correction : `load_training_images` levait `NameError` quand une
+        image était donnée par son chemin (import de `Path` manquant) ;
+        test ajouté.
+    -   Référence technique découpée en documents spécialisés dans
         `docs/technique/` (modèle et bords, méthodes classiques,
         Plug-and-Play, aveugle, optimisation, PSF et simulation, pistes) ;
         les chapitres gardent leur numéro.
