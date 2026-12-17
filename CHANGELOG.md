@@ -6,7 +6,11 @@ Versions publiées et contenu de chacune.
 
 Non publié
 
-:   -   Correction : `load_training_images` levait `NameError` quand une
+:   -   Pistes (§12.2.7) : représentations neuronales implicites (SIREN)
+        pour la déconvolution, la fusion multi-images et l'aveugle —
+        analyse non testée, fondée sur la littérature ; identifiabilité
+        de l'aveugle en multi-images ; protocole de test proposé.
+    -   Correction : `load_training_images` levait `NameError` quand une
         image était donnée par son chemin (import de `Path` manquant) ;
         test ajouté.
     -   Référence technique découpée en documents spécialisés dans

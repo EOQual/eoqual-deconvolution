@@ -332,6 +332,107 @@ poids de RAM, SEN2SR et Satlas.
      O'Leary 1998 ; Denis et al. 2015). Validation : banc
      ``examples/blind_optics.py`` (courbure de champ), contre les tuiles.
 
+#### 12.2.7 Représentations neuronales implicites (SIREN)
+
+> **Non testé.** Cette section ne repose sur aucune mesure faite avec ce
+> paquet. Elle décrit la façon dont l'approche s'appliquerait ici, telle
+> qu'elle est comprise à la lecture de la littérature (vérifiée le
+> 2026-12-17), et les résultats que l'on peut en attendre. Les positions
+> relatives aux méthodes existantes sont des attentes, pas des résultats.
+
+**Principe.** Une représentation neuronale implicite (INR) décrit la scène
+nette par un petit réseau dense ``f_θ : (x, y) ↦ luminance``, évaluable en
+toute coordonnée continue. SIREN (Sitzmann et al. 2020) emploie des
+activations sinusoïdales, ``sin(ω₀ · (W u + b))``, qui lui permettent de
+représenter des détails fins ; ``ω₀`` règle la bande de fréquences
+facilement représentée. Appliquée à la déconvolution, la représentation
+n'est **pas entraînée sur une base d'images** : ses poids sont ajustés sur
+la seule image observée,
+
+    min_θ  ½‖h ∗ f_θ(grille) − g‖²  (+ λ R(f_θ))
+
+La PSF reste le modèle physique exact ; l'a priori se réduit au biais de
+la représentation (architecture, ``ω₀``, initialisation) et au nombre
+d'itérations, comme pour le Deep Image Prior. Il n'y a ni poids à
+télécharger ni question de licence de poids : l'architecture tient en
+quelques dizaines de lignes PyTorch et se réimplémente sans reprendre de
+code tiers.
+
+**Travaux publiés.**
+
+- Déconvolution **non aveugle** d'images sonar à ouverture synthétique,
+  PSF calculée depuis la géométrie, sans données d'entraînement (Reed et
+  al. 2021).
+- Défloutage d'imagerie sans lentille par un SIREN, ramené à une
+  déconvolution, sans entraînement préalable (Banerjee & Singh 2024).
+- Déconvolution **aveugle** auto-supervisée : image et noyau représentés
+  chacun par une INR (noyau : SIREN suivi d'un Softmax, positif et de somme
+  1), cohérence entre échelles contre le sur-ajustement (Zhang, Quan & Ji,
+  NeurIPS 2024).
+- Comparaison de générateurs implicites pour la reconstruction d'images
+  d'une caméra à phase codée : le Deep Image Prior y dépasse SIREN (30.15
+  contre 25.85 dB ; Shabtay, Schwartz & Giryes 2024). Ce n'est pas une
+  déconvolution simple, mais c'est la seule comparaison directe trouvée.
+- WIRE (Saragadam et al., CVPR 2023) remplace la sinusoïde par une
+  ondelette de Gabor complexe ; ses auteurs relèvent la faible robustesse
+  des INR précises, notamment au bruit du signal.
+
+**Application envisagée ici** (compréhension de l'approche, non vérifiée) :
+
+| Usage | Ce que la représentation continue apporterait | Attente face à l'existant |
+|---|---|---|
+| Une image, PSF connue | rien de propre : même modèle que ``tv_primal_dual``, avec un a priori plus faible | inférieure à ``usrnet`` ; au mieux comparable à ``tv_primal_dual`` et ``pnp_hqs``, avec régularisation ou arrêt précoce |
+| Bords | évaluer ``f_θ`` sur l'image plus une marge, attache sur l'image seule : la marge inconnue ([§2](modele-bords.md#2-bords-et-données-incomplètes)) sans complétion | équivalente à la marge inconnue des méthodes itératives |
+| Pixels masqués, saturés | perte restreinte aux pixels valides, attache unilatérale au-dessus du seuil | équivalente au mécanisme existant ([§2.2](modele-bords.md#22-données-incomplètes--pixels-masqués-saturés-marge-inconnue)) |
+| Fusion de plusieurs images décalées (super-résolution) | chaque image échantillonne ``f_θ`` aux positions décalées, sans grille fine ni interpolation ; décalages ajustés comme paramètres | intérêt surtout pratique : une restauration sur grille fine avec opérateurs de décalage sous-pixel et TV fait la même chose |
+| PSF variable dans le champ | PSF fonction de la position, appliquée localement | alternative au recollement par tuiles ([§8.2.6](aveugle.md#826-variation-dans-le-champ)) et à la base de PSF (§12.2.6) |
+| Aveugle | noyau représenté par une INR, ou mieux par le modèle optique de ``blind_optics`` | dépend des contraintes sur la PSF, pas de la représentation de la scène |
+
+**Identifiabilité en multi-images.** Des décalages purs ne rendent pas la
+déconvolution aveugle identifiable. Toutes les images partagent la même
+PSF ``h`` et un décalage commute avec la convolution : pour tout noyau
+``k`` inversible, le couple ``(h ∗ k⁻¹, k ∗ f)`` reproduit exactement
+toutes les images. Plusieurs images améliorent le rapport signal à bruit
+et lèvent le repliement (utile à Q ≈ 1), ce qui conditionne mieux
+l'estimation, sans lever l'ambiguïté scène–PSF. Celle-ci ne se lève que
+par des contraintes sur la PSF (modèle optique, [§8.2](aveugle.md#82-blind_optics--aveugle-contrainte-par-loptique)) ou une
+**diversité de PSF** entre images (défocalisations connues, comme la
+diversité de phase d'eoqual-phaseretrieval ; jitter ou filé propres à
+chaque image). Un recalage estimé conjointement se confond en outre avec
+le flou (une erreur aléatoire de décalage ressemble à du jitter) : estimer
+ou contraindre les décalages avant de libérer les paramètres de la PSF.
+
+**Limites attendues.**
+
+- **Bruit** : avec un ``ω₀`` élevé, la représentation reproduit le bruit
+  amplifié aussi bien que la scène ; sans régularisation explicite (TV) ni
+  arrêt précoce, on retrouve la semi-convergence de Landweber
+  ([§4.2](methodes-classiques.md#42-landweber)), sans règle d'arrêt aussi simple que le
+  principe de l'écart.
+- **Réglages** : ``ω₀``, largeur, profondeur, taux d'apprentissage et
+  nombre d'itérations, sans réglage automatique comparable à
+  ``wiener_hunt``.
+- **Coût** : des milliers d'itérations d'optimisation par image (minutes
+  sur GPU), contre ~0.5 s pour ``usrnet`` et quelques secondes pour
+  ``tv_primal_dual``.
+- **Validation** : un résultat dépend de l'initialisation aléatoire ; la
+  graine doit être fixée et la dispersion mesurée.
+
+*Pourquoi pas encore* : pour une image seule à PSF connue, l'approche ne
+devrait pas dépasser les méthodes en place. Son intérêt éventuel est la
+**fusion multi-images** et la **PSF variable dans le champ** ; si ces
+usages deviennent un objectif, partir d'abord d'une version sur grille
+fine des méthodes existantes (opérateurs de décalage dans
+``tv_primal_dual`` et le module de données d'``usrnet``, modèle optique
+pour l'aveugle), puis comparer une INR à cette référence.
+
+*Protocole de test, si l'on veut trancher* : méthode ``inr_siren``
+(extra ``deep``), avec et sans terme TV ; banc d'``examples/usrnet_benchmark.py``
+(quatre flous, trois bruits, deux scènes) face à ``tv_primal_dual``,
+``pnp_hqs`` et ``usrnet`` ; plusieurs graines ; puis cas multi-images
+(4 à 9 images décalées d'une fraction de pixel, Q ≈ 1) face à une TV sur
+grille fine.
+
 ## 13. Variantes écartées
 
 Mesures sur scènes synthétiques.

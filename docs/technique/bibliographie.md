@@ -248,6 +248,23 @@ pour écrire les méthodes de ce paquet (voir
 - M. A. T. Figueiredo, J. M. Bioucas-Dias, "Restoration of Poissonian
   images using alternating direction optimization", *IEEE TIP* 19(12),
   3133-3145, 2010. — PIDAL (Poisson + TV).
+- V. Sitzmann, J. N. P. Martel, A. W. Bergman, D. B. Lindell,
+  G. Wetzstein, "Implicit neural representations with periodic
+  activation functions", *NeurIPS* 33, 2020, arXiv:2006.09661. — SIREN
+  ([§12.2.7](pistes.md#1227-représentations-neuronales-implicites-siren), non testé).
+- V. Saragadam, D. LeJeune, J. Tan, G. Balakrishnan, A. Veeraraghavan,
+  R. G. Baraniuk, "WIRE: Wavelet implicit neural representations",
+  *CVPR*, 18507-18516, 2023.
+- A. Reed, T. Blanford, D. C. Brown, S. Jayasuriya, "Implicit neural
+  representations for deconvolving SAS images", arXiv:2112.08539, 2021.
+- A. Banerjee, S. Singh, "Towards lensless image deblurring with
+  prior-embedded implicit neural representations in the low-data
+  regime", arXiv:2411.18189, 2024.
+- T. Zhang, Y. Quan, H. Ji, "Cross-scale self-supervised blind image
+  deblurring via implicit neural representation", *NeurIPS* 37, 2024.
+- N. Shabtay, E. Schwartz, R. Giryes, "Deep phase coded image prior",
+  arXiv:2404.03906, 2024. — comparaison DIP, PIP et SIREN comme
+  générateurs implicites.
 - S. Prigent et al., "SPITFIR(e): a supermaneuverable algorithm for
   fast denoising and deconvolution of 3D fluorescence microscopy images
   and videos", *Scientific Reports* 13, 1489, 2023.
