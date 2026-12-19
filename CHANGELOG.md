@@ -4,7 +4,7 @@ Versions publiées et contenu de chacune.
 
 ## Version History
 
-Non publié
+0.6.9 (2026-12-19)
 
 :   -   **Correction de documentation et nouvel indicateur** : les
         coefficients de Zernike de `optical_psf` et `blind_optics` étaient
