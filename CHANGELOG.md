@@ -4,9 +4,11 @@ Versions publiées et contenu de chacune.
 
 ## Version History
 
-Non publié
+0.6.7 (2026-12-19)
 
-:   -   eoqual-core épinglé sur v0.6.0 (modules rangés en
+:   -   Dépendance eoqual-metrics v1.3.0 (qui suit eoqual-core
+        v0.6.0).
+    -   eoqual-core épinglé sur v0.6.0 (modules rangés en
         sous-paquets) : imports `eoqual.core.fourier.kernel`,
         `fourier.transform`, `estimation.noise`, `optics.psf`,
         `optics.pupil` et `image.tiling`, dans le code, les
