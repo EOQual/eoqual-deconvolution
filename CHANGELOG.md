@@ -26,7 +26,8 @@ Non publié
         contre un Monte-Carlo sur l'anneau à trois bras ; PSF
         centrosymétrique sans aberration ; signe des modes pairs
         indiscernable à quatre bras, discernable à trois. eoqual-core
-        épinglé sur v0.8.0.
+        épinglé sur v0.8.0 et eoqual-metrics sur v1.3.2 (qui suit
+        eoqual-core v0.8.0).
     -   **Flou hors optique et PSF fine** : `optical_psf` accepte un filé
         orienté (`smear_length`, `smear_angle`) et une diffusion dans le
         détecteur (`diffusion_sigma`), appliqués en Fourier comme le
