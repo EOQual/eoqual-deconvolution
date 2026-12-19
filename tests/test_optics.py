@@ -45,6 +45,21 @@ def test_optical_psf_sign_symmetry_and_names():
         optical_psf(1.0, zernike={"inconnu": 0.1})
 
 
+@pytest.mark.parametrize("eps", [0.0, 0.3])
+def test_optical_psf_modes_pairs_de_signe_inverse_meme_psf(eps):
+    # Pupille centrosymétrique : inverser tous les modes pairs (Z4, Z5, Z6,
+    # Z11) en gardant les impairs (Z7, Z8) donne exactement la même PSF,
+    # jitter et bande spectrale compris ; la seule défocalisation, non.
+    pairs = {4: 0.1, 5: 0.04, 6: -0.03, 11: 0.02}
+    impairs = {7: 0.03, 8: -0.05}
+    kw = dict(obscuration=eps, jitter_sigma=0.3, sampling=[1.0, 1.2], weights=[1.0, 0.6])
+    h = optical_psf(zernike={**pairs, **impairs}, **kw)
+    h_pairs_inverses = optical_psf(zernike={**{j: -a for j, a in pairs.items()}, **impairs}, **kw)
+    np.testing.assert_allclose(h_pairs_inverses, h, atol=1e-12)
+    h_defoc_inversee = optical_psf(zernike={**pairs, 4: -0.1, **impairs}, **kw)
+    assert np.abs(h_defoc_inversee - h).max() > 1e-2 * h.max()
+
+
 def test_defocus_to_zernike():
     # W020 = Δz/(8N²) ; a4 = W020/(2√3) : Δz = 8N²·2√3·λ donne une onde RMS
     n, lam = 8.0, 0.5e-6

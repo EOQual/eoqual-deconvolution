@@ -181,23 +181,72 @@ poids de RAM, SEN2SR et Satlas.
   (Debarnot & Weiss, *Biological Imaging* 4, e13, 2024 ; article CC BY
   4.0) : la méthode publiée la plus proche de ``blind_optics`` ([§8.2](aveugle.md#82-blind_optics--aveugle-contrainte-par-loptique)).
   Même hypothèse — une PSF physique décrite par quelques coefficients de
-  Zernike (Z4 à Z11, tirés dans ±0.15, pupille 2D ; variante à flou
-  variable dans le champ par base de PSF et poids) —, mais l'estimateur
-  est **appris** : un ResNet (11 M de paramètres) lit l'image floue et
-  renvoie directement les coefficients ; un Douglas–Rachford déroulé
-  (4 itérations, DRUNet comme proximal, départ par gradient conjugué)
-  restaure ensuite l'image avec la PSF **estimée**, ce qui lui apprend à
-  absorber l'erreur d'identification. Entraînement : MS COCO, bruit
-  poisson-gaussien. Annoncé : coefficients à 5 % près en moyenne sans
-  bruit, PSF estimée à 13 dB (8 dB à fort bruit) quand les méthodes
-  classiques comparées sont négatives, 0.3 s par image 400 × 400 sur GPU.
+  Zernike (sept modes à partir de Z4, tirés dans ±0.15, pupille 2D ; le
+  texte cite aussi la sphérique ; variante à flou variable dans le champ
+  par base de PSF propres et cartes de poids) —, mais l'estimateur est
+  **appris** : un ResNet lit l'image floue et renvoie directement les
+  coefficients. Le nombre de paramètres annoncé (11 178 448) est
+  exactement celui d'un ResNet18 de torchvision à un canal d'entrée et 16
+  sorties, c'est-à-dire la configuration de l'expérience à flou variable.
+  Un Douglas–Rachford déroulé (4 itérations, DRUNet comme proximal,
+  départ par 20 itérations de gradient conjugué) restaure ensuite l'image
+  avec la PSF estimée ; l'article montre que l'entraîner avec l'opérateur
+  estimé plutôt qu'avec le vrai donne des résultats quasi indiscernables :
+  ce second réseau n'apporte rien de propre à la méthode, et toute
+  restauration à PSF connue peut en tenir lieu. Entraînement : MS COCO,
+  bruit poisson-gaussien. Annoncé : PSF estimée à 12.9 dB sans bruit
+  (7.9 dB à fort bruit) quand les méthodes classiques comparées sont
+  négatives, 0.3 s par image 400 × 400 sur GPU, restauration comprise.
+  Domaine : microscopie optique à fluorescence, PSF suréchantillonnées
+  (31 × 31), modèle sans sous-échantillonnage.
 
   *Intérêt* : un réseau exploite les statistiques de la scène au-delà de
   l'ordre deux — potentiellement ce qui manque à ``blind_optics`` pour la
   petite défocalisation confondue avec le jitter et pour les aberrations
   impaires ([§8.2.5](aveugle.md#825-ce-qui-est-identifiable--et-ce-qui-ne-lest-pas), [§8.2.7](aveugle.md#827-résultats)). Forme envisagée : un troisième estimateur,
   ``estimator="learned"`` (extra ``deep``), qui garde le modèle optique
-  (``optical_psf``), les tuiles et la restauration du paquet.
+  (``optical_psf``), les tuiles et la restauration du paquet. Le signe
+  des modes pairs lui reste inaccessible comme aux autres : les deux
+  signes donnent exactement la même PSF ([§8.2.5](aveugle.md#825-ce-qui-est-identifiable--et-ce-qui-ne-lest-pas)).
+
+  *Deux formes de sortie* à comparer, l'essentiel (simulation, données,
+  encodeur, entraînement, banc) étant commun :
+
+  - **coefficients de Zernike**, comme l'article : peu de paramètres,
+    extrapolation physique au-delà de Nyquist ; mais une perte quadratique
+    sur les coefficients renvoie 0 pour les modes pairs (les deux signes
+    étant équiprobables), d'où une convention de signe (défocalisation
+    ≥ 0) ou une perte calculée sur la PSF ; et un défaut hors modèle est
+    absorbé par de faux coefficients ;
+  - **coefficients d'une base de PSF propres** (analyse en composantes
+    principales d'une famille de PSF d'instrument simulées sur grille
+    fine : aberrations, araignées, bande spectrale, jitter, filé) : la PSF
+    étant la même pour les deux signes, ses coefficients aussi, et la
+    régression est bien posée ; la base représente les effets hors
+    Zernike ; la PSF fine et la PSF du détecteur s'en déduisent par des
+    opérateurs linéaires. Les coefficients de Zernike s'obtiennent ensuite
+    par récupération de phase sur la PSF estimée (eoqual-phaseretrieval),
+    où le signe se traite par un a priori ou une diversité. L'écart entre
+    la PSF estimée et la PSF recalculée à partir de ces Zernike mesure
+    l'adéquation du modèle optique.
+
+  *Parties connues de la PSF.* Le jitter (mesuré par le contrôle
+  d'attitude), le filé de défilement, l'intégration sur le pixel et la
+  diffusion dans le détecteur sont souvent connus avec une incertitude
+  donnée. Les passer au réseau (en entrée, ou fixés dans le modèle
+  direct, tirés dans leur incertitude à l'entraînement) supprime la
+  confusion entre petite défocalisation et jitter ([§8.2.5](aveugle.md#825-ce-qui-est-identifiable--et-ce-qui-ne-lest-pas)) et ne
+  laisse à estimer que l'optique. Le nombre de modes de Zernike
+  estimables reste borné par la précision de la PSF. Ordre de grandeur
+  (valeurs singulières de la jacobienne de ``optical_psf`` par rapport
+  aux modes Z4 à Z36, PSF du détecteur à Q = 1, obturation 0.3,
+  linéarisée autour d'une défocalisation de 0.1 onde ; une direction est
+  comptée mesurable si une variation de 0.05 onde le long d'elle change
+  la PSF plus que son erreur d'estimation) : une direction à la précision
+  annoncée par l'article (13 dB), six à neuf à 20 dB, une vingtaine sur
+  33 à 30 dB. Une image seule ne permet donc pas d'estimer 36 modes, ni
+  même 15 ; une agrégation sur de nombreuses tuiles et images, si les
+  erreurs ne sont pas biaisées, rapproche de ce régime.
 
   *Licences* (vérifiées le 2026-11-08, détail dans
   THIRD_PARTY_LICENSES.md §3.1) : code des auteurs sous **CC0 1.0**
@@ -228,15 +277,21 @@ poids de RAM, SEN2SR et Satlas.
   coefficients de Zernike (poids ``deepinv/kernel_identification`` sous
   BSD-3-Clause ; dépôt d'origine sans licence, code « adapté avec la
   permission de l'auteur »).
+  Demande de fusion ``deepinv/deepinv#1494`` (« Add Deepblur », ouverte
+  le 2026-11-10, en brouillon et non fusionnée au 2026-12-19) : une
+  **autre architecture** que celle de l'article (PSF 71 × 71 en sortie
+  directe à partir de PSF candidates, module ASPP, entraînement sur les
+  modes de Zernike 3 à 36), poids hébergés par l'Université de Toulouse
+  sous une licence non vérifiée, sans code d'entraînement.
 
   *Le nécessaire* :
 
-  1. **Choisir la voie du code** : réutiliser l'architecture CC0 (avec
-     notices des fichiers tiers et une exception documentée à la règle
-     « écrit depuis les seules publications », THIRD_PARTY_LICENSES.md §3)
-     — la seule voie aujourd'hui, la version DeepInv n'existant pas
-     encore ; DeepInv peut toutefois servir à générer les PSF
-     d'entraînement, rôle que tient déjà ``optical_psf``.
+  1. **Écrire le réseau depuis l'article** : l'encodeur est un ResNet18
+     (torchvision, BSD-3-Clause), la restauration est celle du paquet ;
+     le code CC0 des auteurs sert de référence de lecture, sans
+     exception à la règle « écrit depuis les seules publications »
+     (THIRD_PARTY_LICENSES.md §3). ``optical_psf`` génère les PSF
+     d'entraînement.
   2. **Écrire l'entraînement** (non publié) : script reproductible
      ``examples/train_optics_identification.py``, graines fixées, GPU.
   3. **Réentraîner pour l'observation de la Terre** : vignettes
@@ -245,11 +300,15 @@ poids de RAM, SEN2SR et Satlas.
      de l'instrument visé, coefficients tirés dans les plages de
      ``OpticalModel.free``, jitter et filé ([§10.1](psf-simulation.md#101-jitter-et-filé--deux-mouvements-différents)), bruit
      poisson-gaussien — un réseau par famille d'instruments.
-  4. **Traiter le signe** : vérifier si le réseau lève l'ambiguïté
-     ``φ → −φ`` (l'article ne le dit pas) ; sinon, contraindre les
-     plages comme ``blind_optics``.
+  4. **Traiter le signe** : aucun réseau ne lève le signe des modes
+     pairs sur une image seule (même PSF, [§8.2.5](aveugle.md#825-ce-qui-est-identifiable--et-ce-qui-ne-lest-pas)) ; sortie en
+     Zernike : convention défocalisation ≥ 0 ou perte calculée sur la
+     PSF ; sortie en base de PSF propres : rien à traiter avant la
+     récupération de phase. Seule une diversité connue (courbure de champ
+     de la conception, pas du mécanisme de refocalisation) lève le
+     signe.
   5. **Valider** sur le banc [§8.2.7](aveugle.md#827-résultats) (mêmes cas, mêmes scènes) face aux
-     estimateurs ``evidence`` et ``l0`` : erreur sur θ, PSNR après
+     estimateurs ``evidence`` et ``l0`` : erreur sur la PSF et sur θ, PSNR après
      restauration, robustesse hors des plages d'entraînement ; publier
      les poids sous licence explicite (MIT ou CC BY 4.0), vérifiés par
      empreinte.
@@ -257,7 +316,9 @@ poids de RAM, SEN2SR et Satlas.
   *Limites relevées* :
 
   - domaine d'origine : microscopie à fluorescence (objectif ×100,
-    ouverture 1.49), images 400 × 400 en niveaux de gris ; poids publiés
+    ouverture 1.49), images 400 × 400 en niveaux de gris, PSF
+    suréchantillonnées ; à Q ≈ 1 il faut simuler le repliement (scène
+    fine, optique, pixel, décimation) ; poids publiés
     inadaptés à un instrument d'observation de la Terre, et non
     commerciaux ;
   - un réseau d'identification est propre à une famille de PSF (Q,

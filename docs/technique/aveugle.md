@@ -192,13 +192,25 @@ Le critère gaussien ne voit que ``|H_θ|²`` (les statistiques d'ordre
 deux de l'image) ; le critère L0 voit aussi la phase, à travers les
 contours. Conséquences, toutes observées sur les essais :
 
-1. **Signe global.** ``φ → −φ`` change la PSF en sa symétrique par
-   rapport au centre, de même ``|H|`` : indiscernable au second ordre. En
-   particulier ``a₄`` et ``−a₄`` (défocalisation avant/arrière du plan
-   focal) donnent la même image à pupille symétrique — d'où la borne
-   basse 0 par défaut sur ``defocus``. Seule une diversité (deux images
-   à défocalisations connues, comme en diversité de phase,
-   eoqual-phaseretrieval) lève cette ambiguïté.
+1. **Signe.** À pupille centrosymétrique (anneau), deux symétries :
+   - inverser ensemble **tous les modes pairs** (défocalisation,
+     astigmatismes, sphérique…) en gardant les modes impairs donne
+     **exactement la même PSF** (``tests/test_optics.py``) : aucun
+     critère, ni aucun estimateur, appris compris, ne peut lever ce signe
+     sur une image seule. En particulier ``a₄`` et ``−a₄``
+     (défocalisation avant ou arrière du plan focal) sans autre mode pair
+     donnent la même image — d'où la borne basse 0 par défaut sur
+     ``defocus``, qui fixe aussi le signe des autres modes pairs par
+     rapport à elle (mal posé si la défocalisation est proche de 0) ;
+   - inverser tout le front d'onde (``φ → −φ``), ou seulement ses modes
+     impairs, change la PSF en sa symétrique par rapport au centre
+     ``h(−x)``, de même ``|H|`` : indiscernable au second ordre
+     (``evidence``), seulement à travers les contours (``l0``).
+
+   Seule une diversité connue lève ces ambiguïtés : deux images à
+   défocalisations connues, comme en diversité de phase
+   (eoqual-phaseretrieval), ou des différences de défocalisation connues
+   dans le champ (courbure de champ de la conception).
 2. **Aberrations impaires** (coma, trefoil) : elles agissent surtout sur
    la phase de la FTO, peu sur son module ; le critère « evidence » les
    estime mal (§8.2.7 : coma en butée et défocalisation annulée dans

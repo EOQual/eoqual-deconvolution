@@ -4,6 +4,21 @@ Versions publiées et contenu de chacune.
 
 ## Version History
 
+Non publié
+
+:   -   **Documentation** : `aveugle.md` §8.2.5 distingue les deux
+        symétries de signe. Inverser tous les modes pairs donne
+        exactement la même PSF (et non seulement le même module de FTO) :
+        aucun estimateur, appris compris, ne lève ce signe sur une image
+        seule ; nouveau test `test_optical_psf_modes_pairs_de_signe_inverse_meme_psf`.
+        `pistes.md` §12.2.5 (Deep-Blur) corrigé et complété : l'encodeur
+        est un ResNet18 ; d'après l'article, entraîner le réseau de
+        restauration sur l'opérateur estimé n'apporte rien ; deux formes
+        de sortie à comparer (Zernike, base de PSF propres suivie d'une
+        récupération de phase) ; parties connues de la PSF en entrée et
+        nombre de modes estimables ; demande de fusion DeepInv #1494.
+        `THIRD_PARTY_LICENSES.md` mis à jour en conséquence.
+
 0.6.9 (2026-12-19)
 
 :   -   **Correction de documentation et nouvel indicateur** : les
