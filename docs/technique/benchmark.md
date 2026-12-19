@@ -139,7 +139,8 @@ sur une image réelle.
 256 × 256 : « astronaut » et un extrait d'orthophotographie (Toulouse
 Métropole, Licence Ouverte 2.0) réduit d'un facteur 2 ; flous gaussien
 (σ = 1.6 px), Airy (premier anneau à 2.5 px), bougé (9 px), PSF optique
-(Q = 1, obturation 0.3, défocalisation 0.15 onde RMS, jitter 0.3 px) ;
+(Q = 1, obturation 0.3, défocalisation ``a₄`` = 0.15 onde, soit un écart
+RMS réel de 0.137 onde sur la pupille obstruée, jitter 0.3 px) ;
 bruit blanc gaussien, graine 0.
 
 | scène | flou | σ | `tikhonov` (GCV) | `wiener` | `wiener_unsupervised` | `wiener_hunt` | `wiener_hunt`, σ connu | `wiener_hunt`, `prior="gradient"` | σ estimé |

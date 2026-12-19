@@ -20,6 +20,8 @@ PSF mesurée.
   (front d'onde en polynômes de Zernike), jitter, intégration sur le
   pixel — le modèle paramétrique de la déconvolution aveugle contrainte
   par l'optique (``blind_optics``) ;
+- :func:`wavefront_rms` : écart RMS réel du front d'onde sur la pupille
+  annulaire, à partir des coefficients de Zernike ;
 - :func:`combine_psfs` : convolution de plusieurs PSF (chaîne
   d'acquisition).
 
@@ -37,10 +39,12 @@ from eoqual.core.fourier.kernel import convolve_circular
 from eoqual.core.optics.psf import airy_radius_px, annular_airy, integrated_profile, supersampled_coverage
 from eoqual.core.optics.pupil import NOLL_NAMES
 from eoqual.core.optics.wavefront import focal_shift_to_defocus
+from eoqual.core.optics.wavefront import wavefront_rms as core_wavefront_rms
 
 __all__ = [
     "gaussian_psf", "airy_psf", "moffat_psf", "disk_psf", "motion_psf", "center_psf",
-    "system_psf", "combine_psfs", "annular_airy", "optical_psf", "defocus_to_zernike", "ZERNIKE_NAMES",
+    "system_psf", "combine_psfs", "annular_airy", "optical_psf", "defocus_to_zernike", "wavefront_rms",
+    "ZERNIKE_NAMES",
 ]
 
 
@@ -411,10 +415,13 @@ def optical_psf(
         Une séquence modélise une bande spectrale (une valeur par longueur
         d'onde, ``Q ∝ λ``), pondérée par ``weights``.
     zernike : dict or sequence, optional
-        Coefficients du front d'onde en **ondes RMS** à la première
-        longueur d'onde de ``sampling`` : ``{4: 0.1, "astig_0": 0.05}``
-        (indices de Noll ou noms de :data:`ZERNIKE_NAMES`), ou séquence
-        ``a_1, a_2, …``. À une autre longueur d'onde, la phase est
+        Coefficients de Zernike de Noll du front d'onde, en **ondes**, à la
+        première longueur d'onde de ``sampling`` : ``{4: 0.1, "astig_0":
+        0.05}`` (indices de Noll ou noms de :data:`ZERNIKE_NAMES`), ou
+        séquence ``a_1, a_2, …``. Les modes sont normalisés sur le disque
+        **plein** : ``a_j`` est l'écart RMS apporté par le mode ``j`` sans
+        obturation ; avec ``obscuration > 0``, l'écart RMS réel est
+        :func:`wavefront_rms`. À une autre longueur d'onde, la phase est
         multipliée par ``λ₁/λ = Q₁/Q``.
     obscuration : float, default 0
         Obturation centrale (rapport des diamètres).
@@ -435,7 +442,8 @@ def optical_psf(
 
     Examples
     --------
-    Instrument à Q = 1, obturation 0.3, défocalisation de 0.1 onde RMS :
+    Instrument à Q = 1, obturation 0.3, défocalisation ``a₄ = 0.1`` onde
+    (écart RMS réel ``0.1 × (1 − 0.3²) = 0.091`` onde sur l'anneau) :
 
     >>> h = optical_psf(1.0, zernike={4: 0.1}, obscuration=0.3)
     """
@@ -479,3 +487,50 @@ def optical_psf(
     out = np.clip(out, 0, None)
     det = out.reshape(n, oversample, n, oversample).sum(axis=(1, 3))
     return det / det.sum()
+
+
+def wavefront_rms(zernike, obscuration: float = 0.0, *, pupil_samples: int = 256) -> float:
+    """
+    Écart RMS réel du front d'onde ``W = Σ_j a_j Z_j`` [ondes] sur la
+    pupille annulaire, piston exclu.
+
+    Les polynômes de Zernike de Noll ne sont orthonormés que sur le disque
+    plein : sans obturation, l'écart RMS vaut ``√(Σ_{j≥2} a_j²)`` ; avec
+    une obturation ``ε``, les modes se recouvrent et l'écart se calcule sur
+    la carte du front d'onde (:func:`eoqual.core.optics.wavefront.wavefront_rms`).
+    Une défocalisation pure ``a₄`` a ainsi un écart RMS ``a₄ (1 − ε²)``.
+
+    Parameters
+    ----------
+    zernike : dict or sequence
+        Coefficients, même forme que pour :func:`optical_psf` (indices de
+        Noll ou noms de :data:`ZERNIKE_NAMES`) [ondes].
+    obscuration : float, default 0
+        Obturation centrale (rapport des diamètres), dans ``[0, 1[``.
+    pupil_samples : int, default 256
+        Échantillons sur le diamètre de la pupille. Le calcul retient les
+        pixels dont le centre est dans l'anneau (masque binaire) : un
+        masque anti-crénelé pondérerait des pixels de bord où les
+        polynômes, nuls hors du disque, ne représentent pas le front
+        d'onde. Écart à la valeur exacte : 1e-4 en relatif à 256
+        échantillons (défocalisation, ε = 0 et 0,3).
+
+    Examples
+    --------
+    >>> round(wavefront_rms({"defocus": 0.15}, obscuration=0.3), 3)
+    0.137
+    """
+    if not 0.0 <= obscuration < 1.0:
+        raise ValueError("obscuration doit être dans [0, 1[.")
+    coeffs = _zernike_array(zernike)
+    if coeffs.size == 0:
+        return 0.0
+    from eoqual.core.optics.pupil import zernike_basis
+
+    n = int(pupil_samples) + 4
+    c = (n - 1) / 2.0
+    yy, xx = np.indices((n, n)) - c
+    rho, theta = np.hypot(yy, xx) / (pupil_samples / 2.0), np.arctan2(yy, xx)
+    mask = ((rho <= 1.0) & (rho >= obscuration)).astype(np.float64)
+    basis = zernike_basis(coeffs.size, rho=rho, theta=theta)
+    return core_wavefront_rms(np.tensordot(coeffs, basis, axes=(0, 0)), mask)

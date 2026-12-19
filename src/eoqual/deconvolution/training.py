@@ -64,7 +64,8 @@ class PSFSampler:
 
     - ``optical`` : :func:`optical_psf` avec ``sampling`` (Q), ``obscuration``,
       coefficients de Zernike ``zernike`` (``{nom ou indice de Noll: (bas,
-      haut)}``, ondes RMS) et ``jitter`` (pixels) ;
+      haut)}``, en ondes, coefficients de Noll normalisés sur le disque
+      plein) et ``jitter`` (pixels) ;
     - ``gaussian`` : écart-type ``gaussian_sigma`` (pixels), anisotropie
       jusqu'à ``gaussian_anisotropy``, orientation quelconque ;
     - ``motion`` : filé de longueur ``motion_length`` (pixels), direction

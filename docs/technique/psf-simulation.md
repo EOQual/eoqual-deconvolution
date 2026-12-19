@@ -31,6 +31,13 @@
   modes se désignent par leur indice de Noll ou par leur nom usuel
   (``ZERNIKE_NAMES``, repris d'``eoqual.core.optics.pupil.NOLL_NAMES`` :
   ``tilt_x``, ``defocus``, ``astig_0``…, piston exclu).
+- ``wavefront_rms(zernike, obscuration)`` : écart RMS réel du front
+  d'onde sur la pupille annulaire, piston exclu. Les coefficients de
+  ``optical_psf`` sont normalisés sur le disque plein ; avec une
+  obturation ``ε``, ``√(Σ a_j²)`` n'est plus l'écart RMS (défocalisation
+  pure : ``a₄ (1 − ε²)``). Calcul sur la carte du front d'onde, pixels
+  dont le centre est dans l'anneau, 256 échantillons sur le diamètre :
+  écart à la forme exacte 1e-4 en relatif.
 - ``combine_psfs`` : convolution de PSF (chaîne optique ⊛ détecteur ⊛
   bougé) ; les variances s'ajoutent.
 - ``simulate.py`` : ``blur`` (circulaire ou miroir), ``add_noise``

@@ -122,7 +122,7 @@ extrait d'orthophotographie) et trois bruits (σ = 0.003, 0.01, 0.03) ;
 USRNet dépasse la TV dans les 24 cas (+1.0 à +4.1 dB) et ``pnp_hqs`` dans
 21 (de −1.0 dB, Airy sur l'orthophotographie, à +10 dB, bougé à faible
 bruit), en ~0.5 s. Avec une PSF fausse (σ gaussien 1.6 → 1.8 ;
-défocalisation 0.15 → 0.10 onde RMS), il reste au niveau de ``pnp_hqs``
+défocalisation ``a₄`` 0.15 → 0.10 onde, obturation 0.3), il reste au niveau de ``pnp_hqs``
 (−0.3 à +0.3 dB) et au-dessus de la TV.
 
 **Limites.**

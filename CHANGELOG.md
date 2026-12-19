@@ -4,6 +4,21 @@ Versions publiées et contenu de chacune.
 
 ## Version History
 
+Non publié
+
+:   -   **Correction de documentation et nouvel indicateur** : les
+        coefficients de Zernike de `optical_psf` et `blind_optics` étaient
+        présentés comme des « ondes RMS ». Ce sont des coefficients de
+        Noll, normalisés sur le disque plein : avec une obturation `ε`,
+        l'écart RMS réel du front d'onde n'est plus `√(Σ a_j²)` (une
+        défocalisation pure `a₄` donne `a₄ (1 − ε²)`, 0,137 onde au lieu
+        de 0,15 pour le cas du banc d'essai à `ε = 0,3`). Calcul de la PSF
+        inchangé. Nouveaux : `psf.wavefront_rms(zernike, obscuration)`,
+        `OpticalModel.wavefront_rms(theta)` et le champ `wavefront_rms`
+        d'`OpticsBlindResult` (par tuile le cas échéant). Tests contre la
+        forme exacte de la défocalisation et contre un Monte-Carlo sur
+        l'anneau continu.
+
 0.6.8 (2026-12-19)
 
 :   -   eoqual-core épinglé sur v0.7.0 et eoqual-metrics sur v1.3.1 (qui

@@ -10,7 +10,7 @@ from eoqual.deconvolution.backends.linear import wiener_hunt_parameters
 from eoqual.deconvolution.backends.optics_blind import (
     OpticalModel, _smooth_field, estimate_optical_parameters, optics_blind_deconvolve,
 )
-from eoqual.deconvolution.psf import defocus_to_zernike, optical_psf, system_psf
+from eoqual.deconvolution.psf import defocus_to_zernike, optical_psf, system_psf, wavefront_rms
 from eoqual.deconvolution.simulate import simulate_observation
 from eoqual.deconvolution.tuning.criteria import wiener_hunt_evidence
 
@@ -59,6 +59,35 @@ def test_noms_de_zernike_et_piston_refuse():
     with pytest.raises(ValueError):
         OpticalModel(1.0, free={"piston": (0.0, 0.1)})
     assert OpticalModel(1.0, free={"tilt_x": (-0.1, 0.1)}).names == [2]
+
+
+def test_wavefront_rms_pupille_pleine_et_annulaire():
+    # Disque plein : √(Σ a²), modes orthonormés.
+    assert wavefront_rms({4: 0.1, 8: 0.05}) == pytest.approx(np.hypot(0.1, 0.05), rel=1e-3)
+    # Défocalisation sur un anneau : a₄ (1 − ε²), forme exacte.
+    for eps in (0.3, 0.5):
+        assert wavefront_rms({"defocus": 0.15}, eps) == pytest.approx(0.15 * (1 - eps**2), rel=1e-3)
+    assert wavefront_rms(None) == 0.0
+    with pytest.raises(ValueError):
+        wavefront_rms({4: 0.1}, 1.0)
+
+
+def test_wavefront_rms_contre_monte_carlo():
+    """Mélange de modes sur un anneau ε = 0,4 : écart-type du front d'onde
+    sur des points tirés uniformément dans l'anneau continu, tolérance de
+    5 incertitudes-types de l'estimateur."""
+    from eoqual.core.optics.pupil import zernike
+
+    eps, coeffs = 0.4, {4: 0.1, 8: 0.05, 11: 0.03, 6: -0.04}
+    rng = np.random.default_rng(0)
+    n = 400_000
+    rho = np.sqrt(rng.uniform(eps**2, 1.0, n))           # aire uniforme
+    theta = rng.uniform(-np.pi, np.pi, n)
+    w = sum(a * zernike(j, rho, theta) for j, a in coeffs.items())
+    d2 = (w - w.mean()) ** 2
+    sigma = np.sqrt(d2.mean())
+    u = d2.std() / (2 * sigma * np.sqrt(n))               # incertitude-type de l'écart-type
+    assert abs(wavefront_rms(coeffs, eps) - sigma) < 5 * u + 1e-4 * sigma
 
 
 def test_polychromatic_is_weighted_sum():
@@ -130,6 +159,8 @@ def test_blind_optics_recovers_defocus(big_scene):
     assert theta[0] == pytest.approx(0.25, abs=0.05)
     assert s == pytest.approx(SIGMA, rel=0.3)
     res = optics_blind_deconvolve(y, model, SIGMA)
+    # Écart RMS réel sur l'anneau ε = 0,3 : a₄ (1 − ε²), pas a₄.
+    assert res.wavefront_rms == pytest.approx(res.params["defocus"] * (1 - 0.3**2), rel=1e-3)
     assert gain_db(big_scene, y, res.image) > gain_db(big_scene, y, deconvolve(y, model.psf([0.0]), "tv_primal_dual", sigma=SIGMA))
 
 
@@ -146,6 +177,8 @@ def test_blind_optics_runner_and_tiles(blurred):
                                   n_starts=1, restore="wiener_hunt")
     assert len(res.psf) == len(res.tiles) == len(res.params) == 9
     assert len({round(p["defocus"], 9) for p in res.params}) == 1      # champ constant
+    assert len(res.wavefront_rms) == 9
+    assert res.wavefront_rms[0] == pytest.approx(res.params[0]["defocus"], rel=1e-3)   # sans obturation
     assert res.image.shape == blurred.shape and np.isfinite(res.image).all()
 
 

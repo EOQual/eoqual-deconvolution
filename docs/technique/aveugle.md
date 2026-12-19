@@ -95,9 +95,17 @@ Optique de Fourier (Fraunhofer), sur une grille fine de pas
 - ``P`` : pupille annulaire, ``ε ≤ ρ ≤ 1`` (obturation ``ε``), bords
   anti-crénelés (``eoqual.core.optics.psf.supersampled_coverage``) ;
 - ``W = Σ_j a_j Z_j`` : front d'onde [ondes], polynômes de Zernike de
-  Noll normalisés RMS 1 (``eoqual.core.optics.pupil``) — ``a_j`` est l'écart RMS
-  de front d'onde apporté par le mode ``j``, les écarts s'ajoutent en
-  quadrature. Modes nommés : ``defocus`` (Z4), ``astig_45`` (Z5),
+  Noll normalisés RMS 1 sur le disque plein (``eoqual.core.optics.pupil``).
+  Sans obturation, ``a_j`` est l'écart RMS de front d'onde apporté par le
+  mode ``j`` et les écarts s'ajoutent en quadrature. Sur la pupille
+  annulaire, les modes ne sont plus orthogonaux : l'écart RMS réel,
+  piston exclu, se calcule sur la carte du front d'onde
+  (``psf.wavefront_rms``, ``OpticalModel.wavefront_rms``, champ
+  ``wavefront_rms`` d'``OpticsBlindResult``). Une défocalisation pure
+  ``a₄`` donne ``a₄ (1 − ε²)``, soit ``0.91 a₄`` pour ``ε = 0.3`` ; un
+  mélange de modes s'écarte de ``√(Σ a_j²)`` dans un sens ou dans
+  l'autre (vérifié par Monte-Carlo sur l'anneau continu,
+  ``tests/test_optics.py``). Modes nommés : ``defocus`` (Z4), ``astig_45`` (Z5),
   ``astig_0`` (Z6), ``coma_y`` (Z7), ``coma_x`` (Z8), ``trefoil_y``,
   ``trefoil_x``, ``spherical`` (Z11) ; tout indice de Noll est accepté ;
 - **échantillonnage** : ``Q = λf/(Dp)`` (2 : Nyquist ; ≈ 1 pour la
@@ -116,7 +124,7 @@ Optique de Fourier (Fraunhofer), sur une grille fine de pas
 
 Défocalisation physique → coefficient : un déplacement ``Δz`` du plan
 focal à ouverture ``N = f/D`` donne ``W₂₀ = Δz/(8N²)`` (crête, au bord de
-pupille) et ``a₄ = W₂₀/(2√3 λ)`` ondes RMS (``psf.defocus_to_zernike``,
+pupille) et ``a₄ = W₂₀/(2√3 λ)`` ondes (``psf.defocus_to_zernike``,
 qui s'appuie sur ``eoqual.core.optics.wavefront.focal_shift_to_defocus``).
 Ordres de grandeur : 0.05 onde RMS (Strehl ≈ 0.9) est un instrument bien
 réglé ; 0.25 onde RMS (Strehl ≈ 0.1) une défocalisation franche.
@@ -234,8 +242,9 @@ PSF (marge inconnue de la méthode de restauration) et les tuiles sont
 recollées par pondération de Hann normalisée. Taille de tuile : 128 px
 au moins (le critère a besoin de fréquences et de structures).
 
-Sur ``examples/blind_optics.py`` (512 × 512, défocalisation de 0.08 au
-centre à 0.28 onde RMS aux coins, astigmatisme 0.05, jitter connu,
+Sur ``examples/blind_optics.py`` (512 × 512, obturation 0.3,
+défocalisation ``a₄`` de 0.08 au centre à 0.28 onde aux coins, soit un
+écart RMS réel de 0.073 à 0.255 onde sur l'anneau, astigmatisme 0.05, jitter connu,
 σ = 0.005) : PSF nominale 30.54 dB, ``blind_l0`` 31.17 dB, une PSF
 estimée pour toute l'image 31.85 dB, tuiles de 128 px et champ
 quadratique 32.06 dB, vraie PSF par tuiles 33.95 dB ; défocalisation

@@ -39,7 +39,7 @@ from eoqual.core.fourier.transform import perdecomp
 from eoqual.core.fourier.kernel import psf2otf
 from eoqual.core.image.tiling import tile_slices
 
-from ..psf import ZERNIKE_NAMES, optical_psf
+from ..psf import ZERNIKE_NAMES, optical_psf, wavefront_rms
 from ..utils import check_image, resolve_sigma, to_unit_range
 
 __all__ = ["OpticalModel", "OpticsBlindResult", "optics_blind_deconvolve", "blind_optics_deconvolve",
@@ -79,7 +79,10 @@ class OpticalModel:
     free : dict
         Paramètres estimés et leurs bornes plausibles, ``{nom: (bas,
         haut)}`` : ``"jitter"`` [pixels] ou un mode de Zernike (indice de
-        Noll ou nom, ``"defocus"``, ``"astig_0"``…) [ondes RMS].
+        Noll ou nom, ``"defocus"``, ``"astig_0"``…) [ondes ; coefficient
+        de Noll, normalisé sur le disque plein — voir
+        :meth:`wavefront_rms` pour l'écart RMS réel sur la pupille
+        obstruée].
     fixed : dict
         Valeurs connues (mêmes noms), par défaut nulles.
     obscuration, weights, size, oversample :
@@ -124,6 +127,17 @@ class OpticalModel:
             out["jitter" if k == "jitter" else ZERNIKE_NAMES.get(k, f"Z{k}")] = float(v)
         return out
 
+    def wavefront_rms(self, theta) -> float:
+        """
+        Écart RMS réel du front d'onde [ondes] sur la pupille annulaire,
+        piston exclu (:func:`eoqual.deconvolution.psf.wavefront_rms`), pour
+        le vecteur de paramètres libres ``θ`` et les valeurs fixées.
+        """
+        values = dict(self._fixed)
+        values.update(zip(self.names, np.asarray(theta, dtype=np.float64)))
+        values.pop("jitter", None)
+        return wavefront_rms(values, self.obscuration)
+
     def psf(self, theta) -> np.ndarray:
         """PSF pour le vecteur de paramètres libres ``θ``."""
         values = dict(self._fixed)
@@ -166,6 +180,11 @@ class OpticsBlindResult:
     tiles : list of (slice, slice) or None
     raw_params : list of dict or None
         Paramètres estimés par tuile **avant** lissage par le modèle de champ.
+    wavefront_rms : float or list of float or None
+        Écart RMS réel du front d'onde [ondes] sur la pupille annulaire,
+        piston exclu (:meth:`OpticalModel.wavefront_rms`), par tuile le cas
+        échéant. Avec une obturation, il diffère de ``√(Σ a_j²)`` :
+        une défocalisation pure ``a₄`` donne ``a₄ (1 − ε²)``.
     """
 
     image: np.ndarray
@@ -174,6 +193,7 @@ class OpticsBlindResult:
     sigma: float
     tiles: list | None = None
     raw_params: list | None = None
+    wavefront_rms: object = None
 
 
 # ---------------------------------------------------------------------------
@@ -440,7 +460,8 @@ def optics_blind_deconvolve(
         s = resolve_sigma(y, s_est if sigma is None else sigma)
         h = model.psf(theta)
         restored = deconvolve(y, h, restore, sigma=s, **kw)
-        return OpticsBlindResult(restored, h, model.as_dict(theta), s)
+        return OpticsBlindResult(restored, h, model.as_dict(theta), s,
+                                 wavefront_rms=model.wavefront_rms(theta))
 
     tiles = tile_slices(y.shape, int(tile_size), overlap)
     rng = data_range if data_range is not None else (float(y.min()), float(y.max()))
@@ -464,7 +485,8 @@ def optics_blind_deconvolve(
         acc[sl] += w * deconvolve(y[sl], h, restore, sigma=s, **kw)
         wsum[sl] += w
     return OpticsBlindResult(acc / wsum, psfs, [model.as_dict(t) for t in smooth], s, tiles,
-                             [model.as_dict(t) for t in thetas])
+                             [model.as_dict(t) for t in thetas],
+                             [model.wavefront_rms(t) for t in smooth])
 
 
 def blind_optics_deconvolve(
