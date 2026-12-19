@@ -6,7 +6,8 @@ Versions publiées et contenu de chacune.
 
 Non publié
 
-:   -   eoqual-core épinglé sur v0.7.0. `annular_airy` vient de
+:   -   eoqual-core épinglé sur v0.7.0 et eoqual-metrics sur v1.3.1 (qui
+        suit eoqual-core v0.7.0). `annular_airy` vient de
         `eoqual.core.optics.psf` (même formule, toujours importable depuis
         `eoqual.deconvolution.psf`) ; `ZERNIKE_NAMES` reprend
         `eoqual.core.optics.pupil.NOLL_NAMES` ; `defocus_to_zernike`
