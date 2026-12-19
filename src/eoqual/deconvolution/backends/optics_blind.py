@@ -35,9 +35,9 @@ import numpy as np
 from scipy import fft as spfft
 from scipy import optimize
 
-from eoqual.core.fourier import perdecomp
-from eoqual.core.kernel import psf2otf
-from eoqual.core.tiling import tile_slices
+from eoqual.core.fourier.transform import perdecomp
+from eoqual.core.fourier.kernel import psf2otf
+from eoqual.core.image.tiling import tile_slices
 
 from ..psf import ZERNIKE_NAMES, optical_psf
 from ..utils import check_image, resolve_sigma, to_unit_range

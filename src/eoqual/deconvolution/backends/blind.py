@@ -47,7 +47,7 @@ def _odd(n: float) -> int:
 
 
 def _otf(h: np.ndarray, shape: tuple[int, int]) -> np.ndarray:
-    from eoqual.core.kernel import psf2otf
+    from eoqual.core.fourier.kernel import psf2otf
 
     return psf2otf(h, shape)
 

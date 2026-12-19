@@ -24,7 +24,7 @@ PSF mesurée.
   d'acquisition).
 
 Gaussienne, Airy et Moffat sont **intégrées sur la surface du pixel**
-(:func:`eoqual.core.psf.integrated_profile`), comme le ferait un
+(:func:`eoqual.core.optics.psf.integrated_profile`), comme le ferait un
 détecteur ; les bords des disques et segments sont anti-crénelés par
 sur-échantillonnage (moyenne de ``supersample²`` sous-pixels).
 """
@@ -33,8 +33,8 @@ from __future__ import annotations
 import numpy as np
 from scipy import ndimage
 
-from eoqual.core.kernel import convolve_circular
-from eoqual.core.psf import airy_radius_px, integrated_profile, supersampled_coverage
+from eoqual.core.fourier.kernel import convolve_circular
+from eoqual.core.optics.psf import airy_radius_px, integrated_profile, supersampled_coverage
 
 __all__ = [
     "gaussian_psf", "airy_psf", "moffat_psf", "disk_psf", "motion_psf", "center_psf",
@@ -219,7 +219,7 @@ def annular_airy(r: np.ndarray, first_zero_radius: float, obscuration: float = 0
         Distance au centre [pixels].
     first_zero_radius : float
         Rayon ``r₀`` du premier anneau noir de la pupille **pleine**
-        (``1.22 λ f / (D p)``, :func:`eoqual.core.psf.airy_radius_px`).
+        (``1.22 λ f / (D p)``, :func:`eoqual.core.optics.psf.airy_radius_px`).
     obscuration : float, default 0
         Obturation centrale ``ε`` dans [0, 1[ (miroir secondaire d'un
         télescope de Cassegrain, typiquement 0.2 à 0.4).
@@ -384,7 +384,7 @@ _PUPIL_CACHE: dict = {}
 
 def _pupil_and_basis(n_fft: int, diameter: float, obscuration: float, nterms: int):
     """Pupille annulaire anti-crénelée et base de Zernike sur une grille FFT ``n_fft`` (mise en cache)."""
-    from eoqual.core.pupil import zernike_basis
+    from eoqual.core.optics.pupil import zernike_basis
 
     key = (n_fft, round(diameter, 9), round(obscuration, 9), nterms)
     if key not in _PUPIL_CACHE:
@@ -422,7 +422,7 @@ def optical_psf(
 
     Modèle de Fraunhofer : ``h = |TF(P · exp(2iπ W))|² ⊛ jitter ⊛ pixel``,
     avec ``W = Σ_j a_j Z_j`` le front d'onde [ondes] développé sur les
-    polynômes de Zernike (Noll, RMS 1, :mod:`eoqual.core.pupil`). Contrairement
+    polynômes de Zernike (Noll, RMS 1, :mod:`eoqual.core.optics.pupil`). Contrairement
     à :func:`system_psf` (Airy analytique, défocalisation géométrique),
     la défocalisation et les aberrations sont ici traitées en optique
     ondulatoire, valable aussi pour les faibles défauts (< 1 onde) qui

@@ -33,7 +33,7 @@ ce que vérifie ``tests/test_methods.py::test_scale_invariance``.
 
 **σ inconnu.** ``sigma=None`` : estimation de Donoho & Johnstone sur la
 sous-bande d'ondelettes diagonale la plus fine
-(``eoqual.core.noise.estimate_noise_sigma``, identique à
+(``eoqual.core.estimation.noise.estimate_noise_sigma``, identique à
 ``skimage.restoration.estimate_sigma``). Sur une image floue, cette
 sous-bande contient peu de signal : l'estimation est fiable (±15 % dans
 les tests) ; elle sous-estime un bruit corrélé.

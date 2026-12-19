@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from eoqual.core.kernel import convolve_circular
+from eoqual.core.fourier.kernel import convolve_circular
 from eoqual.deconvolution import operators as ops
 from eoqual.deconvolution import psf as P
 from eoqual.deconvolution.simulate import add_noise, blur, simulate_observation
@@ -139,7 +139,7 @@ def _otf_pupil(nu):
 
 
 def test_system_psf_matches_diffraction_and_pixel_mtf():
-    from eoqual.core.kernel import psf2otf
+    from eoqual.core.fourier.kernel import psf2otf
 
     focal = 2 * 0.3 * 11e-6 / 0.55e-6  # λ f / (D p) = 2 : coupure optique à Nyquist
     h = P.system_psf(0.55e-6, 0.3, focal, 11e-6, size=121)

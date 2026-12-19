@@ -4,7 +4,7 @@ import pytest
 
 from _helpers import gain_db
 from conftest import SIGMA
-from eoqual.core.kernel import psf2otf
+from eoqual.core.fourier.kernel import psf2otf
 from eoqual.deconvolution import deconvolve
 from eoqual.deconvolution.backends.linear import wiener_hunt_parameters
 from eoqual.deconvolution.backends.optics_blind import (

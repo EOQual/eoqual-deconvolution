@@ -4,7 +4,7 @@
 
 - ``psf.py`` : ``gaussian_psf`` (anisotrope, rotation), ``airy_psf``
   (rayon du premier anneau noir en pixels), ``moffat_psf``, intégrées sur
-  la surface du pixel (``eoqual.core.psf.integrated_profile``) ;
+  la surface du pixel (``eoqual.core.optics.psf.integrated_profile``) ;
   ``disk_psf`` (défocalisation) et ``motion_psf`` (bougé) anti-crénelées
   par sur-échantillonnage ; ``center_psf`` (barycentre au centre d'un
   support impair, interpolation spline).
@@ -16,7 +16,7 @@
   Wolf ; Mahajan), convolée par la défocalisation (disque), le filé
   (segment) et le jitter (gaussienne), puis **intégrée sur la surface de
   chaque pixel** (sommation par blocs) — d'où la FTM ``sinc(πf)`` du
-  détecteur. Rayon d'Airy en pixels : ``eoqual.core.psf.airy_radius_px``
+  détecteur. Rayon d'Airy en pixels : ``eoqual.core.optics.psf.airy_radius_px``
   (``1.22 λf/(Dp)``). Validation : FTM = FTM de diffraction × sinc à 1 %
   près (``tests/test_socle.py``). Les ailes de la tache d'Airy décroissent
   en 1/r³ : avec le support par défaut (quatre anneaux), la FTM aux

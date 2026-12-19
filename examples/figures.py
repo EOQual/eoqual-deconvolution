@@ -79,7 +79,7 @@ def optical_psfs(path: Path) -> None:
     import matplotlib.pyplot as plt
     import numpy as np
 
-    from eoqual.core.kernel import psf2otf
+    from eoqual.core.fourier.kernel import psf2otf
     from eoqual.deconvolution.psf import optical_psf
 
     q, eps, size, n = 2.0, 0.3, 21, 256           # Q = 2 (Nyquist) pour bien voir la forme

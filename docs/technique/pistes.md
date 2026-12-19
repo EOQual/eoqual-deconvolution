@@ -138,7 +138,7 @@ poids de RAM, SEN2SR et Satlas.
      (PyTorch, extra ``deep``), signature commune
      ``deep_wiener_deconvolve(image, psf, sigma=None, weights=...)`` ;
      Wiener en caractéristiques calculé en Fourier avec l'OTF de la PSF
-     (``eoqual.core.kernel.psf2otf``) et les bords de ``operators``
+     (``eoqual.core.fourier.kernel.psf2otf``) et les bords de ``operators``
      (marge inconnue) ; architecture et pertes décrites dans un fichier
      de conception cité dans THIRD_PARTY_LICENSES.md §3.
   2. **Données d'entraînement de licence claire**, adaptées à

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from eoqual.core.kernel import convolve_circular
+from eoqual.core.fourier.kernel import convolve_circular
 
 from .utils import check_image, check_psf
 

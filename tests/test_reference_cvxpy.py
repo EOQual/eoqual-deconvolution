@@ -6,7 +6,7 @@ test sauté sans elle).
 import numpy as np
 import pytest
 
-from eoqual.core.kernel import convolve_circular
+from eoqual.core.fourier.kernel import convolve_circular
 from eoqual.deconvolution import deconvolve
 from eoqual.deconvolution.operators import BlurOperator
 from eoqual.deconvolution.psf import gaussian_psf

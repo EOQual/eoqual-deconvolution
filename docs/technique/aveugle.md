@@ -93,9 +93,9 @@ Optique de Fourier (Fraunhofer), sur une grille fine de pas
     h = [ |TF( P(ρ, θ) · exp(2iπ W(ρ, θ)) )|² ⊛ G_jitter ] intégrée sur le pixel
 
 - ``P`` : pupille annulaire, ``ε ≤ ρ ≤ 1`` (obturation ``ε``), bords
-  anti-crénelés (``eoqual.core.psf.supersampled_coverage``) ;
+  anti-crénelés (``eoqual.core.optics.psf.supersampled_coverage``) ;
 - ``W = Σ_j a_j Z_j`` : front d'onde [ondes], polynômes de Zernike de
-  Noll normalisés RMS 1 (``eoqual.core.pupil``) — ``a_j`` est l'écart RMS
+  Noll normalisés RMS 1 (``eoqual.core.optics.pupil``) — ``a_j`` est l'écart RMS
   de front d'onde apporté par le mode ``j``, les écarts s'ajoutent en
   quadrature. Modes nommés : ``defocus`` (Z4), ``astig_45`` (Z5),
   ``astig_0`` (Z6), ``coma_y`` (Z7), ``coma_x`` (Z8), ``trefoil_y``,
@@ -146,7 +146,7 @@ analytiquement :
     s_θ(ω) = 1 + |H_θ(ω)|² / (μ G(ω)^{β/2}),   G = 4sin²(πf_y) + 4sin²(πf_x)
 
 - ``P = |Y|²/N`` est calculé sur la **composante périodique** de l'image
-  (Moisan 2011, ``eoqual.core.fourier.perdecomp``) : sans elle, la
+  (Moisan 2011, ``eoqual.core.fourier.transform.perdecomp``) : sans elle, la
   discontinuité des bords ajoute une « croix » d'énergie que le critère
   prendrait pour moins de flou ;
 - σ est profilé ([§3.5](methodes-classiques.md#35-wiener_hunt--wienerhunt-λ-et-σ-par-vraisemblance-marginale)), le niveau ``μ`` de l'a priori est optimisé à
@@ -219,7 +219,7 @@ contours. Conséquences, toutes observées sur les essais :
 #### 8.2.6 Variation dans le champ
 
 ``tile_size`` découpe l'image en tuiles chevauchantes
-(``eoqual.core.tiling.tile_slices``, recouvrement 50 % par défaut). θ est
+(``eoqual.core.image.tiling.tile_slices``, recouvrement 50 % par défaut). θ est
 estimé sur chaque tuile, puis lissé par un **modèle de champ**
 (``field_model``) : polynôme de la position normalisée du centre de la
 tuile ajusté par moindres carrés — ``"constant"`` (moyenne),

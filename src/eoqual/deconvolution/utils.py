@@ -10,7 +10,7 @@ from typing import Callable
 
 import numpy as np
 
-from eoqual.core.noise import estimate_noise_sigma
+from eoqual.core.estimation.noise import estimate_noise_sigma
 
 __all__ = [
     "check_image",
@@ -48,7 +48,7 @@ def check_psf(psf: np.ndarray, image_shape: tuple[int, int] | None = None) -> np
     Copie ``float64`` de la PSF, ramenée à une somme de 1.
 
     Le centre de la PSF est le pixel ``(kh // 2, kw // 2)`` (convention
-    de :func:`eoqual.core.kernel.psf2otf`) : pour une taille paire, le pic
+    de :func:`eoqual.core.fourier.kernel.psf2otf`) : pour une taille paire, le pic
     doit être en ``(kh // 2, kw // 2)``, sinon l'image restaurée est
     décalée d'un pixel. Une PSF de taille impaire, centrée, évite toute
     ambiguïté (:func:`eoqual.deconvolution.psf.center_psf`).
@@ -75,7 +75,7 @@ def check_psf(psf: np.ndarray, image_shape: tuple[int, int] | None = None) -> np
 def resolve_sigma(image: np.ndarray, sigma: float | None) -> float:
     """
     Renvoie ``sigma`` s'il est fourni, sinon son estimation sur ``image``
-    (:func:`eoqual.core.noise.estimate_noise_sigma`).
+    (:func:`eoqual.core.estimation.noise.estimate_noise_sigma`).
 
     Sur une image floue, la sous-bande diagonale la plus fine contient peu
     de signal : l'estimation y est en général fiable. Fournir σ dès qu'il

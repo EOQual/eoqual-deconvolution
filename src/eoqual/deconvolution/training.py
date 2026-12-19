@@ -206,7 +206,7 @@ class PatchSampler:
         self.rng = np.random.default_rng(seed)
 
     def one(self):
-        from eoqual.core.kernel import psf2otf
+        from eoqual.core.fourier.kernel import psf2otf
 
         rng, P, m = self.rng, self.patch, self.margin
         im = self.images[rng.integers(len(self.images))]

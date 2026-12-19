@@ -8,7 +8,7 @@ torch = pytest.importorskip("torch")
 
 from _helpers import gain_db  # noqa: E402
 from conftest import SIGMA  # noqa: E402
-from eoqual.core.kernel import psf2otf  # noqa: E402
+from eoqual.core.fourier.kernel import psf2otf  # noqa: E402
 from eoqual.deconvolution import deconvolve  # noqa: E402
 from eoqual.deconvolution.training import (  # noqa: E402
     NoiseSampler, PSFSampler, TrainingConfig, train_usrnet,

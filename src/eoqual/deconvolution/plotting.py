@@ -16,7 +16,7 @@ from typing import Mapping, Sequence
 
 import numpy as np
 
-from eoqual.core.kernel import psf2otf
+from eoqual.core.fourier.kernel import psf2otf
 
 __all__ = [
     "plot_restoration",

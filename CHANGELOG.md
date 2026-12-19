@@ -6,7 +6,13 @@ Versions publiées et contenu de chacune.
 
 Non publié
 
-:   -   Pistes (§12.2.7) : représentations neuronales implicites (SIREN)
+:   -   eoqual-core épinglé sur v0.6.0 (modules rangés en
+        sous-paquets) : imports `eoqual.core.fourier.kernel`,
+        `fourier.transform`, `estimation.noise`, `optics.psf`,
+        `optics.pupil` et `image.tiling`, dans le code, les
+        tests, les exemples et la documentation. Aucun
+        changement de comportement.
+    -   Pistes (§12.2.7) : représentations neuronales implicites (SIREN)
         pour la déconvolution, la fusion multi-images et l'aveugle —
         analyse non testée, fondée sur la littérature ; identifiabilité
         de l'aveugle en multi-images ; protocole de test proposé.

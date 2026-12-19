@@ -81,7 +81,7 @@ depuis la publication v1.0 de KAIR et vérifiés par SHA-256
 ``~/.cache/eoqual/neural`` ; un cache ``~/.cache/eoqual/deconvolution``
 existant est réutilisé). Vérifications : chargement strict des
 poids, module de données égal à la formule fermée à 2·10⁻¹⁵ près, OTF
-égale à ``eoqual.core.kernel.psf2otf``. Le réseau, en couleur, reçoit
+égale à ``eoqual.core.fourier.kernel.psf2otf``. Le réseau, en couleur, reçoit
 l'image répliquée sur trois canaux ; la sortie est leur moyenne. L'image
 est ramenée à [0, 1] ; σ est exprimé dans ces unités (poids publiés : σ
 de 0 à 25/255). Calcul sur CUDA, GPU Apple (MPS) ou CPU : ~0.4 s pour

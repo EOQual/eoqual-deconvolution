@@ -13,7 +13,7 @@ l'image restaurée. Le paramètre ``boundary`` choisit la parade :
   une taille de PSF de chaque côté, déconvolution, puis recadrage. Les
   artefacts restent dans la marge ;
 - ``"perdecomp"`` : décomposition périodique + lisse de Moisan
-  (:func:`eoqual.core.fourier.perdecomp`) ; seule la composante
+  (:func:`eoqual.core.fourier.transform.perdecomp`) ; seule la composante
   périodique est déconvoluée, la composante lisse (basses fréquences,
   quasi insensible au flou) est rajoutée ensuite. Aucune marge, donc
   moins coûteux, mais approximatif près des bords ;
@@ -39,8 +39,8 @@ from typing import Callable
 import numpy as np
 from scipy import fft as spfft
 
-from eoqual.core.fourier import perdecomp
-from eoqual.core.kernel import psf2otf
+from eoqual.core.fourier.transform import perdecomp
+from eoqual.core.fourier.kernel import psf2otf
 
 __all__ = ["BOUNDARIES", "BlurOperator", "Domain", "prepare_domain", "gradient", "divergence"]
 
