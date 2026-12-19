@@ -4,7 +4,7 @@ Versions publiées et contenu de chacune.
 
 ## Version History
 
-Non publié
+0.6.8 (2026-12-19)
 
 :   -   eoqual-core épinglé sur v0.7.0 et eoqual-metrics sur v1.3.1 (qui
         suit eoqual-core v0.7.0). `annular_airy` vient de
