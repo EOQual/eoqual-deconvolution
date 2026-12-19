@@ -10,7 +10,7 @@ from eoqual.deconvolution.backends.linear import wiener_hunt_parameters
 from eoqual.deconvolution.backends.optics_blind import (
     OpticalModel, _smooth_field, estimate_optical_parameters, optics_blind_deconvolve,
 )
-from eoqual.deconvolution.psf import defocus_to_zernike, optical_psf, system_psf, wavefront_rms
+from eoqual.deconvolution.psf import defocus_to_zernike, optical_psf, optical_psf_fine, system_psf, wavefront_rms
 from eoqual.deconvolution.simulate import simulate_observation
 from eoqual.deconvolution.tuning.criteria import wiener_hunt_evidence
 
@@ -103,6 +103,56 @@ def test_wavefront_rms_contre_monte_carlo():
     sigma = np.sqrt(d2.mean())
     u = d2.std() / (2 * sigma * np.sqrt(n))               # incertitude-type de l'écart-type
     assert abs(wavefront_rms(coeffs, eps) - sigma) < 5 * u + 1e-4 * sigma
+
+
+def test_wavefront_rms_araignees_contre_monte_carlo():
+    """Anneau ε = 0,3 et trois bras de largeur 0,1 D : points tirés
+    uniformément dans l'anneau continu, ceux tombant sur un bras rejetés ;
+    tolérance de 5 incertitudes-types, plus l'erreur de discrétisation
+    du masque binaire (1e-3 en relatif à 512 échantillons)."""
+    from eoqual.core.optics.pupil import zernike
+
+    eps, width, angle, coeffs = 0.3, 0.1, 0.5, {4: 0.1, 7: 0.05, 9: 0.04, 6: -0.03}
+    rng = np.random.default_rng(1)
+    n = 400_000
+    rho = np.sqrt(rng.uniform(eps**2, 1.0, n))
+    theta = rng.uniform(-np.pi, np.pi, n)
+    keep = np.ones(n, bool)
+    for k in range(3):
+        a = angle + 2 * np.pi * k / 3
+        along = rho * np.cos(theta - a)
+        across = np.abs(rho * np.sin(theta - a))
+        keep &= ~((along > 0) & (across < width))          # demi-largeur width·R, R = 1
+    rho, theta = rho[keep], theta[keep]
+    w = sum(a * zernike(j, rho, theta) for j, a in coeffs.items())
+    d2 = (w - w.mean()) ** 2
+    sigma = np.sqrt(d2.mean())
+    u = d2.std() / (2 * sigma * np.sqrt(rho.size))
+    got = wavefront_rms(coeffs, eps, spiders=3, spider_width=width, spider_angle=angle, pupil_samples=512)
+    assert abs(got - sigma) < 5 * u + 1e-3 * sigma
+    # les bras changent bien le résultat (sinon le test ne prouverait rien)
+    assert abs(wavefront_rms(coeffs, eps, pupil_samples=512) - sigma) > 5 * u + 1e-3 * sigma
+
+
+def test_optical_psf_araignees_et_symetrie_de_signe():
+    # Sans aberration, la PSF d'une pupille réelle est centrosymétrique, araignées comprises.
+    h3 = optical_psf(1.5, obscuration=0.3, spiders=3, spider_width=0.04, size=15)
+    np.testing.assert_allclose(h3, h3[::-1, ::-1], atol=1e-12)
+    assert np.abs(h3 - optical_psf(1.5, obscuration=0.3, size=15)).max() > 1e-4
+    # Inverser les modes pairs ne change pas la PSF avec 4 bras (pupille
+    # centrosymétrique), la change avec 3 (ambiguïté de signe levée par la pupille).
+    pairs, impairs = {4: 0.1, 6: 0.04}, {8: 0.05}
+    flipped = {j: -a for j, a in pairs.items()}
+    for n_arms, same in ((4, True), (3, False)):
+        kw = dict(obscuration=0.3, spiders=n_arms, spider_width=0.05, size=15)
+        h = optical_psf(1.5, zernike={**pairs, **impairs}, **kw)
+        hf = optical_psf(1.5, zernike={**flipped, **impairs}, **kw)
+        if same:
+            np.testing.assert_allclose(hf, h, atol=1e-12)
+        else:
+            assert np.abs(hf - h).max() > 1e-3 * h.max()
+    with pytest.raises(ValueError):
+        optical_psf(1.0, spiders=-1)
 
 
 def test_polychromatic_is_weighted_sum():
@@ -207,3 +257,53 @@ def test_field_models():
     np.testing.assert_allclose(_smooth_field(noisy, c, "independent", [(-1, 1)]), noisy)
     with pytest.raises(ValueError):
         _smooth_field(noisy[:4], c[:4], "quadratic", [(-1, 1)])
+
+
+def _otf(h, n=64):
+    return np.abs(psf2otf(h, (n, n)))
+
+
+def test_optical_psf_file_et_diffusion_suivent_leur_fto():
+    # À Q = 2, la coupure optique est à Nyquist : pas de repliement, et la
+    # FTO sur la grille du détecteur est le produit des facteurs. Écart
+    # restant : troncature des ailes de la PSF au support (6e-3 à 31 px,
+    # 1,8e-3 à 61 px), d'où la tolérance de 2,5e-3 à 61 px.
+    base = optical_psf(2.0, obscuration=0.3, size=61)
+    n = 64
+    f = np.fft.fftfreq(n)
+    fy, fx = f[:, None], f[None, :]
+    ok = _otf(base, n) > 0.05
+    for length, angle in ((2.5, np.pi / 2), (1.5, 0.3)):
+        h = optical_psf(2.0, obscuration=0.3, size=61, smear_length=length, smear_angle=angle)
+        expected = np.abs(np.sinc(length * (fx * np.cos(angle) + fy * np.sin(angle))))
+        np.testing.assert_allclose((_otf(h, n) / _otf(base, n))[ok], expected[ok], atol=2.5e-3)
+    h = optical_psf(2.0, obscuration=0.3, size=61, diffusion_sigma=0.4)
+    expected = np.exp(-2 * np.pi**2 * 0.4**2 * (fy**2 + fx**2))
+    np.testing.assert_allclose((_otf(h, n) / _otf(base, n))[ok], expected[ok], atol=2.5e-3)
+    with pytest.raises(ValueError):
+        optical_psf(1.0, smear_length=-1.0)
+
+
+def test_optical_psf_fine_somme_par_blocs_redonne_optical_psf():
+    kw = dict(zernike={4: 0.12, 8: 0.04}, obscuration=0.3, spiders=4, spider_width=0.02, jitter_sigma=0.2,
+              smear_length=0.8, smear_angle=np.pi / 2, size=11, oversample=5)
+    fine = optical_psf_fine(1.0, **kw)
+    assert fine.shape == (55, 55) and fine.sum() == pytest.approx(1.0)
+    det = fine.reshape(11, 5, 11, 5).sum(axis=(1, 3))
+    np.testing.assert_allclose(det / det.sum(), optical_psf(1.0, **kw), atol=1e-14)
+    # PSF symétrique : maximum au sous-pixel central du pixel central
+    sym = optical_psf_fine(1.0, obscuration=0.3, size=9, oversample=5)
+    assert np.unravel_index(sym.argmax(), sym.shape) == (22, 22)
+
+
+def test_optical_model_parties_hors_optique():
+    m = OpticalModel(1.0, free={"defocus": (0.0, 0.25)}, fixed={"jitter": 0.3, "smear": 0.8, "diffusion": 0.2},
+                     obscuration=0.3, size=15)
+    h = m.psf([0.1])
+    np.testing.assert_allclose(h, optical_psf(1.0, zernike={4: 0.1}, obscuration=0.3, size=15, jitter_sigma=0.3,
+                                              smear_length=0.8, smear_angle=np.pi / 2, diffusion_sigma=0.2))
+    assert m.as_dict([0.1]) == {"jitter": 0.3, "smear": 0.8, "diffusion": 0.2, "defocus": 0.1}
+    # l'écart RMS ne porte que sur le front d'onde
+    assert m.wavefront_rms([0.1]) == pytest.approx(wavefront_rms({4: 0.1}, 0.3))
+    with pytest.raises(ValueError):
+        OpticalModel(1.0, free={"smear": (-0.1, 1.0)})

@@ -16,10 +16,12 @@ PSF mesurée.
 - :func:`system_psf` : PSF d'un instrument à partir de ses paramètres
   physiques (diffraction d'une pupille annulaire, défocalisation, filé,
   jitter, intégration sur le pixel) ;
-- :func:`optical_psf` : diffraction d'une pupille annulaire **aberrée**
-  (front d'onde en polynômes de Zernike), jitter, intégration sur le
-  pixel — le modèle paramétrique de la déconvolution aveugle contrainte
-  par l'optique (``blind_optics``) ;
+- :func:`optical_psf` : diffraction d'une pupille annulaire, avec bras
+  d'araignée éventuels, **aberrée** (front d'onde en polynômes de
+  Zernike), jitter, filé, diffusion, intégration sur le pixel — le modèle
+  paramétrique de la déconvolution aveugle contrainte par l'optique
+  (``blind_optics``) ; :func:`optical_psf_fine` : la même avant
+  intégration sur le pixel, sur la grille fine ;
 - :func:`wavefront_rms` : écart RMS réel du front d'onde sur la pupille
   annulaire, à partir des coefficients de Zernike ;
 - :func:`combine_psfs` : convolution de plusieurs PSF (chaîne
@@ -37,14 +39,15 @@ from scipy import ndimage
 
 from eoqual.core.fourier.kernel import convolve_circular
 from eoqual.core.optics.psf import airy_radius_px, annular_airy, integrated_profile, supersampled_coverage
-from eoqual.core.optics.pupil import NOLL_NAMES
+from eoqual.core.optics.pupil import NOLL_NAMES, pupil_mask
 from eoqual.core.optics.wavefront import focal_shift_to_defocus
 from eoqual.core.optics.wavefront import wavefront_rms as core_wavefront_rms
 
 __all__ = [
     "gaussian_psf", "airy_psf", "moffat_psf", "disk_psf", "motion_psf", "center_psf",
-    "system_psf", "combine_psfs", "annular_airy", "optical_psf", "defocus_to_zernike", "wavefront_rms",
-    "ZERNIKE_NAMES",
+    "system_psf", "combine_psfs", "annular_airy", "optical_psf", "optical_psf_fine", "defocus_to_zernike",
+    "wavefront_rms",
+    "ZERNIKE_NAMES", "NON_OPTICAL",
 ]
 
 
@@ -318,6 +321,10 @@ def system_psf(
 # PSF de diffraction avec aberrations (front d'onde en polynômes de Zernike)
 # ---------------------------------------------------------------------------
 
+#: Parties hors optique de la PSF (pixels du détecteur) : jitter, longueur
+#: de filé, diffusion dans le détecteur (:func:`optical_psf`).
+NON_OPTICAL = ("jitter", "smear", "diffusion")
+
 #: Noms usuels des premiers modes de Zernike (indices de Noll 1 à 11) :
 #: :data:`eoqual.core.optics.pupil.NOLL_NAMES`.
 ZERNIKE_NAMES = dict(NOLL_NAMES)
@@ -356,20 +363,17 @@ def _zernike_array(zernike) -> np.ndarray:
 _PUPIL_CACHE: dict = {}
 
 
-def _pupil_and_basis(n_fft: int, diameter: float, obscuration: float, nterms: int):
-    """Pupille annulaire anti-crénelée et base de Zernike sur une grille FFT ``n_fft`` (mise en cache)."""
+def _pupil_and_basis(n_fft: int, diameter: float, obscuration: float, nterms: int, spiders=(0, 0.0, 0.0)):
+    """Pupille anti-crénelée (obturation, araignées) et base de Zernike sur une grille FFT ``n_fft`` (mise en cache)."""
     from eoqual.core.optics.pupil import zernike_basis
 
-    key = (n_fft, round(diameter, 9), round(obscuration, 9), nterms)
+    n_arms, width, angle = spiders
+    key = (n_fft, round(diameter, 9), round(obscuration, 9), nterms, int(n_arms), round(width, 9), round(angle, 9))
     if key not in _PUPIL_CACHE:
         radius = diameter / 2.0
         c = n_fft // 2
-
-        def inside(y, x):
-            r = np.hypot(y, x) / radius
-            return (r <= 1.0) & (r >= obscuration)
-
-        mask = supersampled_coverage(inside, (n_fft, n_fft), (c, c), 4)
+        mask = pupil_mask((n_fft, n_fft), radius, center=(c, c), obscuration=obscuration, spiders=n_arms,
+                          spider_width=width, spider_angle=angle, supersample=4)
         yy, xx = np.indices((n_fft, n_fft)) - c
         rho, theta = np.hypot(yy, xx) / radius, np.arctan2(yy, xx)
         basis = zernike_basis(nterms, rho=rho, theta=theta) if nterms else np.zeros((0, n_fft, n_fft))
@@ -389,12 +393,19 @@ def optical_psf(
     size: int | None = None,
     oversample: int = 5,
     pupil_samples: int | None = None,
+    spiders: int = 0,
+    spider_width: float = 0.0,
+    spider_angle: float = 0.0,
+    smear_length: float = 0.0,
+    smear_angle: float = 0.0,
+    diffusion_sigma: float = 0.0,
 ) -> np.ndarray:
     """
-    PSF de diffraction d'une pupille annulaire **aberrée**, intégrée sur le
-    pixel du détecteur, somme 1, support impair.
+    PSF de diffraction d'une pupille annulaire **aberrée** (bras d'araignée
+    éventuels), intégrée sur le pixel du détecteur, somme 1, support impair.
 
-    Modèle de Fraunhofer : ``h = |TF(P · exp(2iπ W))|² ⊛ jitter ⊛ pixel``,
+    Modèle de Fraunhofer : ``h = |TF(P · exp(2iπ W))|² ⊛ jitter ⊛ filé ⊛
+    diffusion ⊛ pixel``,
     avec ``W = Σ_j a_j Z_j`` le front d'onde [ondes] développé sur les
     polynômes de Zernike (Noll, RMS 1, :mod:`eoqual.core.optics.pupil`). Contrairement
     à :func:`system_psf` (Airy analytique, défocalisation géométrique),
@@ -427,6 +438,19 @@ def optical_psf(
         Obturation centrale (rapport des diamètres).
     jitter_sigma : float, default 0
         Écart-type du jitter gaussien [pixels].
+    smear_length, smear_angle : float, default 0
+        Filé uniforme pendant l'intégration (défilement mal compensé,
+        désynchronisation TDI) : longueur [pixels] et direction [rad],
+        depuis l'axe des colonnes vers l'axe des lignes (``π/2`` : le long
+        des colonnes, sens du défilement d'un push broom dont les lignes
+        sont les instants). FTO ``sinc(L · f_∥)``.
+    diffusion_sigma : float, default 0
+        Écart-type [pixels] d'une diffusion gaussienne dans le détecteur
+        (diaphonie, diffusion des porteurs).
+    spiders, spider_width, spider_angle :
+        Bras d'araignée de la pupille : nombre, largeur totale en fraction
+        du diamètre, angle du premier bras [rad]
+        (:func:`eoqual.core.optics.pupil.pupil_mask`). Défaut : aucun.
     weights : sequence of float, optional
         Poids spectraux (énergie reçue) associés à ``sampling``.
     size : int, optional
@@ -447,6 +471,64 @@ def optical_psf(
 
     >>> h = optical_psf(1.0, zernike={4: 0.1}, obscuration=0.3)
     """
+    out, n, oversample = _optical_fine(
+        sampling, zernike, obscuration, jitter_sigma, weights, size, oversample, pupil_samples,
+        (spiders, spider_width, spider_angle), smear_length, smear_angle, diffusion_sigma)
+    out = np.clip(out, 0, None)
+    det = out.reshape(n, oversample, n, oversample).sum(axis=(1, 3))
+    return det / det.sum()
+
+
+def optical_psf_fine(
+    sampling,
+    *,
+    zernike=None,
+    obscuration: float = 0.0,
+    jitter_sigma: float = 0.0,
+    weights=None,
+    size: int | None = None,
+    oversample: int = 5,
+    pupil_samples: int | None = None,
+    spiders: int = 0,
+    spider_width: float = 0.0,
+    spider_angle: float = 0.0,
+    smear_length: float = 0.0,
+    smear_angle: float = 0.0,
+    diffusion_sigma: float = 0.0,
+) -> np.ndarray:
+    """
+    Même PSF que :func:`optical_psf`, **avant intégration sur le pixel**,
+    sur la grille fine de pas ``p / oversample`` : côté ``size ·
+    oversample`` (impair), somme 1, centre au sous-pixel central du pixel
+    central.
+
+    Sert à simuler une image avec repliement (scène fine floutée par cette
+    PSF puis intégrée sur le pixel et décimée,
+    :func:`eoqual.deconvolution.simulate.simulate_sensor_image`) et à
+    fournir à la récupération de phase une PSF suréchantillonnée. La
+    somme des blocs ``oversample × oversample`` redonne exactement
+    :func:`optical_psf` (à la normalisation près).
+
+    Les paramètres sont ceux de :func:`optical_psf` ; ``jitter_sigma``,
+    ``smear_length`` et ``diffusion_sigma`` restent en pixels du
+    détecteur. Par défaut (tous nuls), la PSF de la seule diffraction.
+
+    Examples
+    --------
+    >>> h = optical_psf_fine(1.0, zernike={4: 0.1}, obscuration=0.3, size=9, oversample=5)
+    >>> h.shape
+    (45, 45)
+    """
+    out, _, _ = _optical_fine(
+        sampling, zernike, obscuration, jitter_sigma, weights, size, oversample, pupil_samples,
+        (spiders, spider_width, spider_angle), smear_length, smear_angle, diffusion_sigma)
+    out = np.clip(out, 0, None)
+    return out / out.sum()
+
+
+def _optical_fine(sampling, zernike, obscuration, jitter_sigma, weights, size, oversample, pupil_samples,
+                  spiders, smear_length, smear_angle, diffusion_sigma):
+    """PSF sur la grille fine (avant clip et intégration), côté ``n`` du détecteur, ``oversample``."""
     qs = np.atleast_1d(np.asarray(sampling, dtype=np.float64))
     if np.any(qs <= 0):
         raise ValueError("sampling (λf/(Dp)) doit être strictement positif.")
@@ -455,13 +537,18 @@ def optical_psf(
         raise ValueError("weights doit avoir la taille de sampling, positif, de somme non nulle.")
     if oversample < 1 or oversample % 2 == 0:
         raise ValueError("oversample doit être un entier impair ≥ 1.")
-    if jitter_sigma < 0:
-        raise ValueError("jitter_sigma doit être positif ou nul.")
+    for name, v in (("jitter_sigma", jitter_sigma), ("smear_length", smear_length),
+                    ("diffusion_sigma", diffusion_sigma)):
+        if v < 0:
+            raise ValueError(f"{name} doit être positif ou nul.")
     if not 0.0 <= obscuration < 1.0:
         raise ValueError("obscuration doit être dans [0, 1[.")
+    if spiders[0] < 0 or spiders[1] < 0:
+        raise ValueError("spiders et spider_width doivent être positifs ou nuls.")
     coeffs = _zernike_array(zernike)
     if size is None:
-        size = max(9, 2 * np.ceil(6 * 0.61 * qs.max() + 3 * jitter_sigma) + 1)
+        size = max(9, 2 * np.ceil(6 * 0.61 * qs.max() + 3 * jitter_sigma + smear_length / 2
+                                  + 3 * diffusion_sigma) + 1)
     n = _odd(size)
     fine_n = n * oversample
     out = np.zeros((fine_n, fine_n))
@@ -472,27 +559,46 @@ def optical_psf(
         n_fft = int(np.ceil(oversample * q * dp))
         n_fft = max(n_fft + (n_fft % 2), fine_n + 1)
         diameter = n_fft / (oversample * q)           # un pixel focal fin = p / oversample
-        mask, basis = _pupil_and_basis(n_fft, diameter, obscuration, coeffs.size)
+        mask, basis = _pupil_and_basis(n_fft, diameter, obscuration, coeffs.size, spiders)
         phase = (2 * np.pi * qs[0] / q) * np.tensordot(coeffs, basis, axes=(0, 0)) if coeffs.size else 0.0
         field = np.fft.fft2(np.fft.ifftshift(mask * np.exp(1j * phase)))
         psf = np.abs(field) ** 2
-        if jitter_sigma > 0:
-            f2 = np.fft.fftfreq(n_fft)[:, None] ** 2 + np.fft.fftfreq(n_fft)[None, :] ** 2
-            s = jitter_sigma * oversample
-            psf = np.fft.ifft2(np.fft.fft2(psf) * np.exp(-2 * np.pi**2 * s**2 * f2)).real
+        otf = _nonoptical_otf(n_fft, oversample, jitter_sigma, smear_length, smear_angle, diffusion_sigma)
+        if otf is not None:
+            psf = np.fft.ifft2(np.fft.fft2(psf) * otf).real
         psf = np.fft.fftshift(psf)
         c = n_fft // 2
         crop = psf[c - fine_n // 2 : c + fine_n // 2 + 1, c - fine_n // 2 : c + fine_n // 2 + 1]
         out += wk * crop / psf.sum()
-    out = np.clip(out, 0, None)
-    det = out.reshape(n, oversample, n, oversample).sum(axis=(1, 3))
-    return det / det.sum()
+    return out, n, oversample
 
 
-def wavefront_rms(zernike, obscuration: float = 0.0, *, pupil_samples: int = 256) -> float:
+def _nonoptical_otf(n_fft, oversample, jitter_sigma, smear_length, smear_angle, diffusion_sigma):
+    """FTO du flou hors optique (jitter, filé, diffusion) sur la grille fine, ``None`` s'il est nul."""
+    if jitter_sigma <= 0 and smear_length <= 0 and diffusion_sigma <= 0:
+        return None
+    fy = np.fft.fftfreq(n_fft)[:, None]
+    fx = np.fft.fftfreq(n_fft)[None, :]
+    otf = np.ones((n_fft, n_fft))
+    if jitter_sigma > 0:
+        s = jitter_sigma * oversample
+        otf = otf * np.exp(-2 * np.pi**2 * s**2 * (fy**2 + fx**2))
+    if diffusion_sigma > 0:
+        s = diffusion_sigma * oversample
+        otf = otf * np.exp(-2 * np.pi**2 * s**2 * (fy**2 + fx**2))
+    if smear_length > 0:
+        length = smear_length * oversample
+        otf = otf * np.sinc(length * (fx * np.cos(smear_angle) + fy * np.sin(smear_angle)))
+    return otf
+
+
+
+
+def wavefront_rms(zernike, obscuration: float = 0.0, *, spiders: int = 0, spider_width: float = 0.0,
+                  spider_angle: float = 0.0, pupil_samples: int = 256) -> float:
     """
     Écart RMS réel du front d'onde ``W = Σ_j a_j Z_j`` [ondes] sur la
-    pupille annulaire, piston exclu.
+    pupille annulaire (bras d'araignée éventuels), piston exclu.
 
     Les polynômes de Zernike de Noll ne sont orthonormés que sur le disque
     plein : sans obturation, l'écart RMS vaut ``√(Σ_{j≥2} a_j²)`` ; avec
@@ -507,6 +613,8 @@ def wavefront_rms(zernike, obscuration: float = 0.0, *, pupil_samples: int = 256
         Noll ou noms de :data:`ZERNIKE_NAMES`) [ondes].
     obscuration : float, default 0
         Obturation centrale (rapport des diamètres), dans ``[0, 1[``.
+    spiders, spider_width, spider_angle :
+        Bras d'araignée, comme pour :func:`optical_psf`.
     pupil_samples : int, default 256
         Échantillons sur le diamètre de la pupille. Le calcul retient les
         pixels dont le centre est dans l'anneau (masque binaire) : un
@@ -531,6 +639,7 @@ def wavefront_rms(zernike, obscuration: float = 0.0, *, pupil_samples: int = 256
     c = (n - 1) / 2.0
     yy, xx = np.indices((n, n)) - c
     rho, theta = np.hypot(yy, xx) / (pupil_samples / 2.0), np.arctan2(yy, xx)
-    mask = ((rho <= 1.0) & (rho >= obscuration)).astype(np.float64)
+    mask = pupil_mask((n, n), pupil_samples / 2.0, center=(c, c), obscuration=obscuration, spiders=spiders,
+                      spider_width=spider_width, spider_angle=spider_angle, supersample=1)
     basis = zernike_basis(coeffs.size, rho=rho, theta=theta)
     return core_wavefront_rms(np.tensordot(coeffs, basis, axes=(0, 0)), mask)

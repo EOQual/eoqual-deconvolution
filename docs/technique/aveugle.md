@@ -92,14 +92,19 @@ Optique de Fourier (Fraunhofer), sur une grille fine de pas
 
     h = [ |TF( P(ρ, θ) · exp(2iπ W(ρ, θ)) )|² ⊛ G_jitter ] intégrée sur le pixel
 
-- ``P`` : pupille annulaire, ``ε ≤ ρ ≤ 1`` (obturation ``ε``), bords
-  anti-crénelés (``eoqual.core.optics.psf.supersampled_coverage``) ;
+- ``P`` : pupille annulaire, ``ε ≤ ρ ≤ 1`` (obturation ``ε``), avec
+  bras d'araignée éventuels (``spiders`` bras en demi-droites issues du
+  centre, largeur totale ``spider_width`` en fraction du diamètre, premier
+  bras à ``spider_angle``), bords anti-crénelés
+  (``eoqual.core.optics.pupil.pupil_mask``, générateur unique de pupille
+  d'EOQual) ;
 - ``W = Σ_j a_j Z_j`` : front d'onde [ondes], polynômes de Zernike de
   Noll normalisés RMS 1 sur le disque plein (``eoqual.core.optics.pupil``).
   Sans obturation, ``a_j`` est l'écart RMS de front d'onde apporté par le
   mode ``j`` et les écarts s'ajoutent en quadrature. Sur la pupille
   annulaire, les modes ne sont plus orthogonaux : l'écart RMS réel,
-  piston exclu, se calcule sur la carte du front d'onde
+  piston exclu, se calcule sur la carte du front d'onde, bras d'araignée
+  compris
   (``psf.wavefront_rms``, ``OpticalModel.wavefront_rms``, champ
   ``wavefront_rms`` d'``OpticsBlindResult``). Une défocalisation pure
   ``a₄`` donne ``a₄ (1 − ε²)``, soit ``0.91 a₄`` pour ``ε = 0.3`` ; un
@@ -117,8 +122,16 @@ Optique de Fourier (Fraunhofer), sur une grille fine de pas
 - **jitter** : gaussienne d'écart-type ``jitter_sigma`` [pixels],
   appliquée en Fourier — vibrations aléatoires rapides devant le temps
   d'intégration, à ne pas confondre avec le filé ([§10.1](psf-simulation.md#101-jitter-et-filé--deux-mouvements-différents)) ;
+- **filé** : segment de longueur ``smear_length`` [pixels] dans la
+  direction ``smear_angle`` (``π/2`` : le long des colonnes, sens du
+  défilement d'un push broom), FTO ``sinc(L·f_∥)`` appliquée en Fourier —
+  défilement mal compensé, désynchronisation TDI ;
+- **diffusion** : gaussienne d'écart-type ``diffusion_sigma`` [pixels]
+  dans le détecteur (diaphonie) ;
 - **pixel** : somme des ``oversample²`` sous-pixels (filtre boîte, FTM
-  ``sinc``, facteur de remplissage 1) ;
+  ``sinc``, facteur de remplissage 1). ``optical_psf_fine`` rend la même
+  PSF **avant** cette somme, sur la grille fine (pas ``p/oversample``) :
+  la somme de ses blocs redonne ``optical_psf`` ;
 - **bande spectrale** : ``sampling`` peut être une séquence (``Q ∝ λ``)
   pondérée par ``weights`` ; la phase est mise à l'échelle ``λ₁/λ``.
 
@@ -192,7 +205,8 @@ Le critère gaussien ne voit que ``|H_θ|²`` (les statistiques d'ordre
 deux de l'image) ; le critère L0 voit aussi la phase, à travers les
 contours. Conséquences, toutes observées sur les essais :
 
-1. **Signe.** À pupille centrosymétrique (anneau), deux symétries :
+1. **Signe.** À pupille centrosymétrique (anneau, nombre pair de bras
+   d'araignée), deux symétries :
    - inverser ensemble **tous les modes pairs** (défocalisation,
      astigmatismes, sphérique…) en gardant les modes impairs donne
      **exactement la même PSF** (``tests/test_optics.py``) : aucun
@@ -207,7 +221,13 @@ contours. Conséquences, toutes observées sur les essais :
      ``h(−x)``, de même ``|H|`` : indiscernable au second ordre
      (``evidence``), seulement à travers les contours (``l0``).
 
-   Seule une diversité connue lève ces ambiguïtés : deux images à
+   Un nombre impair de bras rend la pupille non centrosymétrique : le
+   signe des modes pairs change alors la PSF (``tests/test_optics.py``),
+   mais peu : écart relatif (norme 2) de 1 à 7 % pour trois bras de
+   0,01 à 0,05 D (Q = 1, ε = 0,3, défocalisation 0,1, astigmatisme 0,04,
+   coma 0,05), contre 24 % environ en inversant la seule défocalisation
+   (``examples/identifiability.py``). Seule une diversité connue lève
+   ces ambiguïtés de façon fiable : deux images à
    défocalisations connues, comme en diversité de phase
    (eoqual-phaseretrieval), ou des différences de défocalisation connues
    dans le champ (courbure de champ de la conception).
@@ -265,7 +285,7 @@ estimée 0.063 au centre (vraie 0.080) et 0.172 au coin (vraie 0.192).
 #### 8.2.7 Résultats
 
 ``examples/blind_optics_benchmark.py`` (tableau complet dans
-[benchmark §6](benchmark.md)) : Q = 1, obturation 0.3, jitter 0.35 px ; trois scènes
+[benchmark §7](benchmark.md)) : Q = 1, obturation 0.3, jitter 0.35 px ; trois scènes
 256 × 256 (« astronaut », extraits urbain et parc d'une orthophotographie
 réduite d'un facteur 4) ; σ = 0.003 et 0.01 ; restauration TV avec la
 PSF estimée. Écart moyen de PSNR à la restauration avec la **vraie** PSF
@@ -296,6 +316,12 @@ Lecture :
 - jitter libre : comme attendu, ``evidence`` l'estime à 0.41-0.51 px
   pour 0.35 px vrai et réduit la défocalisation en proportion — d'où la
   recommandation de fixer le jitter quand il est mesuré ;
+- **capteur avec repliement** (``--sensor``, scène 3 fois plus fine que
+  le détecteur, ``simulate_sensor_image`` ; [benchmark §7.1](benchmark.md)) :
+  écarts moyens à la vraie PSF de 0.26 dB (evidence) et 0.52 dB (l0),
+  contre 2.01 dB pour la PSF nominale ; sur ce banc, le repliement ne
+  dégrade pas l'estimation, la confusion entre petite défocalisation et
+  jitter libre reste le pire cas (2.6 dB) ;
 - 2 à 9 s par image 256 × 256.
 
 **Recommandation.** ``estimator="evidence"`` (défaut) pour les

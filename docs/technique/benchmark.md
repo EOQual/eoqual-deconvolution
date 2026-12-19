@@ -217,6 +217,65 @@ critère `evidence`.
 | défoc. + coma | parc | 0.003 | 30.61 | 26.23 | 27.28 | 29.91 | 28.38 | defocus 0.19, coma_x 0.08, coma_y -0.04 | 6 s |
 | défoc. + coma | parc | 0.01 | 27.86 | 25.74 | 26.44 | 26.24 | 26.84 | defocus 0.00, coma_x 0.09, coma_y 0.10 | 5 s |
 
+### 7.1 Capteur échantillonné, avec repliement
+
+`python examples/blind_optics_benchmark.py --sensor IMAGE.tif` : mêmes
+cas et mêmes méthodes, mais l'image est formée par
+`simulate_sensor_image` ([§10](psf-simulation.md)) à partir d'une scène
+3 fois plus fine que le détecteur (PSF fine, intégration sur le pixel,
+décimation, bruit gaussien σ) : à Q = 1, les fréquences de la scène
+au-delà de Nyquist se replient. Scènes : « astronaut » sur 510 × 510
+échantillons (170 × 170 pixels) ; « urbain » et « parc » : extraits
+disjoints de 768 × 768 échantillons de l'orthophotographie à sa
+résolution native (256 × 256 pixels de 3 pixels natifs). Référence du
+PSNR : la scène au sous-pixel central de chaque pixel, l'objet ``x`` du
+modèle discret ``y = h ⊛ x`` des méthodes.
+
+| cas | scène | σ | vraie PSF | nominale | blind_l0 | evidence | l0 | θ estimé (evidence) | temps |
+|---|---|---|---|---|---|---|---|---|---|
+| défoc. 0.12 | astronaut | 0.003 | 28.31 | 25.75 | 25.89 | 28.14 | 28.38 | defocus 0.11 | 0 s |
+| défoc. 0.12 | astronaut | 0.01 | 26.61 | 25.01 | 24.74 | 26.67 | 26.62 | defocus 0.13 | 2 s |
+| défoc. 0.12 | urbain | 0.003 | 28.24 | 26.71 | 26.56 | 28.31 | 27.94 | defocus 0.13 | 2 s |
+| défoc. 0.12 | urbain | 0.01 | 26.75 | 25.92 | 25.54 | 26.66 | 26.55 | defocus 0.11 | 3 s |
+| défoc. 0.12 | parc | 0.003 | 33.56 | 31.37 | 30.49 | 33.59 | 33.07 | defocus 0.12 | 3 s |
+| défoc. 0.12 | parc | 0.01 | 30.64 | 29.76 | 29.22 | 30.49 | 30.38 | defocus 0.10 | 3 s |
+| défoc. 0.25 | astronaut | 0.003 | 22.53 | 20.05 | 22.07 | 22.52 | 22.10 | defocus 0.25 | 2 s |
+| défoc. 0.25 | astronaut | 0.01 | 22.23 | 19.93 | 21.10 | 22.18 | 21.88 | defocus 0.24 | 2 s |
+| défoc. 0.25 | urbain | 0.003 | 24.00 | 22.27 | 23.49 | 23.98 | 23.08 | defocus 0.25 | 3 s |
+| défoc. 0.25 | urbain | 0.01 | 23.63 | 22.13 | 22.76 | 23.42 | 22.94 | defocus 0.23 | 3 s |
+| défoc. 0.25 | parc | 0.003 | 27.70 | 25.80 | 27.16 | 27.69 | 26.95 | defocus 0.25 | 4 s |
+| défoc. 0.25 | parc | 0.01 | 27.17 | 25.52 | 25.69 | 27.11 | 26.64 | defocus 0.24 | 4 s |
+| défoc. + astig. | astronaut | 0.003 | 27.87 | 24.79 | 25.48 | 26.94 | 27.81 | defocus 0.06, astig_0 0.09, astig_45 0.05 | 4 s |
+| défoc. + astig. | astronaut | 0.01 | 26.17 | 24.22 | 24.58 | 26.10 | 26.08 | defocus 0.14, astig_0 0.03, astig_45 0.01 | 3 s |
+| défoc. + astig. | urbain | 0.003 | 28.36 | 27.05 | 26.67 | 28.05 | 28.19 | defocus 0.11, astig_0 0.10, astig_45 -0.02 | 4 s |
+| défoc. + astig. | urbain | 0.01 | 26.89 | 26.17 | 25.70 | 26.74 | 26.65 | defocus 0.11, astig_0 0.10, astig_45 -0.02 | 5 s |
+| défoc. + astig. | parc | 0.003 | 33.04 | 30.47 | 30.14 | 32.94 | 32.08 | defocus 0.12, astig_0 0.04, astig_45 -0.00 | 6 s |
+| défoc. + astig. | parc | 0.01 | 30.37 | 29.16 | 29.11 | 30.12 | 29.71 | defocus 0.11, astig_0 0.04, astig_45 0.00 | 5 s |
+| défoc. + jitter libre | astronaut | 0.003 | 28.31 | 25.75 | 25.89 | 25.68 | 28.14 | defocus 0.06, jitter 0.24 | 0 s |
+| défoc. + jitter libre | astronaut | 0.01 | 26.61 | 25.01 | 24.74 | 26.71 | 26.40 | defocus 0.10, jitter 0.51 | 1 s |
+| défoc. + jitter libre | urbain | 0.003 | 28.24 | 26.71 | 26.56 | 28.10 | 27.85 | defocus 0.08, jitter 0.50 | 3 s |
+| défoc. + jitter libre | urbain | 0.01 | 26.75 | 25.92 | 25.54 | 26.63 | 26.44 | defocus 0.09, jitter 0.42 | 5 s |
+| défoc. + jitter libre | parc | 0.003 | 33.56 | 31.37 | 30.49 | 32.91 | 32.81 | defocus 0.05, jitter 0.54 | 3 s |
+| défoc. + jitter libre | parc | 0.01 | 30.64 | 29.76 | 29.22 | 30.50 | 30.39 | defocus 0.04, jitter 0.55 | 4 s |
+| défoc. + coma | astronaut | 0.003 | 26.38 | 21.66 | 23.35 | 26.28 | 25.32 | defocus 0.21, coma_x 0.05, coma_y -0.01 | 2 s |
+| défoc. + coma | astronaut | 0.01 | 24.74 | 21.43 | 22.98 | 24.72 | 24.04 | defocus 0.21, coma_x 0.06, coma_y -0.01 | 3 s |
+| défoc. + coma | urbain | 0.003 | 26.45 | 23.69 | 24.77 | 25.68 | 25.17 | defocus 0.17, coma_x 0.03, coma_y 0.01 | 5 s |
+| défoc. + coma | urbain | 0.01 | 25.21 | 23.40 | 24.16 | 24.48 | 24.40 | defocus 0.16, coma_x -0.00, coma_y -0.00 | 7 s |
+| défoc. + coma | parc | 0.003 | 31.09 | 27.37 | 28.50 | 31.01 | 29.39 | defocus 0.21, coma_x 0.07, coma_y -0.00 | 6 s |
+| défoc. + coma | parc | 0.01 | 29.12 | 26.85 | 27.73 | 29.08 | 28.05 | defocus 0.19, coma_x 0.08, coma_y -0.01 | 7 s |
+
+Écart moyen à la vraie PSF sur les 30 lignes (entre parenthèses, même
+calcul sur le tableau du §7, sans repliement) : PSF nominale −2.01 dB
+(−3.40), `blind_l0` −1.70 (−3.07), `evidence` −0.26 (−1.19), `l0` −0.52
+(−1.22) ; `evidence` dépasse `l0` sur 26 lignes (17). Les deux tableaux
+n'ont ni les mêmes scènes ni la même référence, et le PSNR absolu baisse
+nettement (le repliement n'est pas restauré) : ils se comparent par les
+écarts à la vraie PSF, pas par leurs valeurs. Sur ce banc, le repliement
+ne dégrade pas l'estimation de la PSF par `blind_optics` ; l'écart restant le plus
+grand est la confusion entre petite défocalisation et jitter libre
+(astronaut, σ = 0.003 : défocalisation 0.06 et jitter 0.24 au lieu de
+0.12 et 0.35, −2.6 dB).
+
 ## 8. USRNet — PSNR (dB), PSF connue, poids publiés
 
 `python examples/usrnet_benchmark.py IMAGE.tif` ([référence

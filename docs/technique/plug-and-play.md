@@ -158,7 +158,7 @@ fin depuis les poids publiés, ou entraînement complet.
 |---|---|
 | ``PSFSampler`` | loi des PSF : modèle optique (``optical_psf`` : Q, obturation, aberrations de Zernike, jitter, dans des plages), gaussiennes, filés ; probabilités par famille |
 | ``NoiseSampler`` | bruit gaussien ou poisson-gaussien (``σ² = a + b·L``, a plancher, b pente), niveau tiré dans une plage, part sans bruit |
-| ``load_training_images`` | images nettes en niveaux de gris dans [0, 1] ; linéarisation (``gamma``) et réduction (``reduce``) |
+| ``load_training_images`` | images nettes en niveaux de gris dans [0, 1] ; linéarisation (``gamma``) et réduction (``reduce``) ; définie dans ``scenes.py`` (sans PyTorch), réexportée par ``training`` |
 | ``PatchSampler`` | paires à la volée : vignette au hasard, retournement et rotation, PSF tirée, bruit ; ``borders="real"`` (défaut) : zone plus grande floutée puis recadrée, bruit, marge complétée par Wiener–Hunt **comme à l'inférence** (§7.2) ; ``borders="circular"`` : flou circulaire (cadre exact du module de données, plus rapide) |
 | ``TrainingConfig`` | poids de départ (``"usrnet"``, ``"usrnet_tiny"``, un fichier, ou aucun avec ``arch``), itérations, lot, vignette, taux et paliers, perte L1, graine, appareil, validation |
 | ``train_usrnet`` | boucle Adam, validation périodique sur des images **disjointes**, sauvegarde du meilleur point de contrôle |

@@ -127,6 +127,7 @@ Exemples prêts à l'emploi dans `examples/` :
 | `tuning.py` | GCV, discrépance, optimisation avec et sans référence |
 | `blind.py` | déconvolution aveugle d'un flou de bougé |
 | `blind_optics.py` | déconvolution aveugle contrainte par l'optique, PSF variable dans le champ |
+| `identifiability.py` | modes de Zernike mesurables sur une PSF, signe des modes pairs avec bras d'araignée ([aveugle](docs/technique/aveugle.md) §8.2.5) |
 | `blind_optics_benchmark.py`, `wiener_hunt_benchmark.py`, `usrnet_benchmark.py` | tableaux §6-8 de [benchmark](docs/technique/benchmark.md) |
 | `train_usrnet.py` (+ `train_usrnet.jsonc`) | réentraînement d'USRNet sur des PSF d'instrument |
 | `figures.py` | schémas PNG de la référence technique |

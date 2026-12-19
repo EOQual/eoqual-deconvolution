@@ -4,9 +4,7 @@
 import numpy as np
 import pytest
 
-pytest.importorskip("torch")                     # le module training exige PyTorch
-
-from eoqual.deconvolution.training import load_training_images  # noqa: E402
+from eoqual.deconvolution.scenes import load_training_images
 
 
 def test_load_from_path_matches_array(tmp_path):
@@ -23,3 +21,10 @@ def test_load_from_path_matches_array(tmp_path):
     assert from_path.shape == (16, 20)
     np.testing.assert_array_equal(from_path, from_array)
     np.testing.assert_array_equal(from_str, from_array)
+
+
+def test_reexport_depuis_training():
+    pytest.importorskip("torch")                 # le module training exige PyTorch
+    from eoqual.deconvolution import scenes, training
+
+    assert training.load_training_images is scenes.load_training_images

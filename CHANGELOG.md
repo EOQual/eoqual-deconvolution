@@ -18,6 +18,40 @@ Non publié
         récupération de phase) ; parties connues de la PSF en entrée et
         nombre de modes estimables ; demande de fusion DeepInv #1494.
         `THIRD_PARTY_LICENSES.md` mis à jour en conséquence.
+    -   **Bras d'araignée** : `optical_psf`, `wavefront_rms`,
+        `OpticalModel` et `blind_optics` acceptent `spiders`,
+        `spider_width` (largeur totale en fraction du diamètre) et
+        `spider_angle`, par `eoqual.core.optics.pupil.pupil_mask`. Sans
+        bras, PSF et écart RMS identiques au bit près. Tests : écart RMS
+        contre un Monte-Carlo sur l'anneau à trois bras ; PSF
+        centrosymétrique sans aberration ; signe des modes pairs
+        indiscernable à quatre bras, discernable à trois. eoqual-core
+        épinglé sur v0.8.0.
+    -   **Flou hors optique et PSF fine** : `optical_psf` accepte un filé
+        orienté (`smear_length`, `smear_angle`) et une diffusion dans le
+        détecteur (`diffusion_sigma`), appliqués en Fourier comme le
+        jitter ; `optical_psf_fine` rend la même PSF avant intégration sur
+        le pixel, sur la grille fine. `OpticalModel` accepte `"smear"` et
+        `"diffusion"`, libres ou fixés comme `"jitter"`, et
+        `smear_angle`. PSF inchangées au bit près quand ces termes sont
+        nuls.
+    -   **Simulateur de capteur avec repliement** :
+        `simulate.simulate_sensor_image` (scène fine, PSF fine,
+        intégration sur le pixel, décimation, bruit `a + b·L`,
+        quantification).
+    -   **Tirage de PSF d'instrument et de scènes** (sans PyTorch) :
+        `instrument.InstrumentPSFSampler` (Q ou plage, bande spectrale,
+        pupille, modes de Zernike estimés et de nuisance, parties hors
+        optique nominales et vraies) ; module `scenes`
+        (`SceneTileSampler`, `SensorSampleGenerator`, `SensorSample`).
+        `load_training_images` déplacée de `training` vers `scenes`,
+        toujours importable depuis `training`.
+    -   **Exemples** : `examples/identifiability.py` (modes de Zernike
+        mesurables selon la précision de la PSF, signe des modes pairs
+        avec bras d'araignée) ; `blind_optics_benchmark.py --sensor`
+        (banc rejoué sur le simulateur à repliement, `benchmark.md`
+        §7.1). `aveugle.md` §8.2.5 : 24 % environ (et non 25 %) en
+        inversant la seule défocalisation.
 
 0.6.9 (2026-12-19)
 

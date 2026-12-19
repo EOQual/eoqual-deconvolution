@@ -32,11 +32,11 @@ Usage minimal ::
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from pathlib import Path
 
 import numpy as np
 
 from .psf import gaussian_psf, motion_psf, optical_psf
+from .scenes import load_training_images
 
 try:
     from eoqual.neural.torch_utils import require_torch
@@ -135,48 +135,6 @@ class NoiseSampler:
 # ---------------------------------------------------------------------------
 # Données
 # ---------------------------------------------------------------------------
-
-def load_training_images(paths, *, gamma: float | None = None, reduce: int = 1) -> list[np.ndarray]:
-    """
-    Images d'entraînement en niveaux de gris, flottantes dans [0, 1].
-
-    Parameters
-    ----------
-    paths : sequence
-        Fichiers (TIFF, PNG, JPEG) ou tableaux déjà chargés.
-    gamma : float, optional
-        Linéarisation ``x**gamma`` d'une image encodée (sRGB ≈ 2.2) : le
-        flou d'un instrument s'applique à la luminance **linéaire**.
-    reduce : int, default 1
-        Réduction par moyenne ``reduce × reduce`` (une orthophotographie
-        plus fine que le pixel visé donne des vignettes nettes à l'échelle
-        du pixel, sans flou propre marqué).
-    """
-    out = []
-    for p in paths:
-        if isinstance(p, np.ndarray):
-            img = p.astype(np.float64)
-        else:
-            path = Path(p)
-            if path.suffix.lower() in (".tif", ".tiff"):
-                import tifffile
-
-                img = tifffile.imread(path).astype(np.float64)
-            else:
-                import imageio.v3 as iio
-
-                img = iio.imread(path).astype(np.float64)
-        if img.ndim == 3:
-            img = img[..., :3] @ np.array([0.2126, 0.7152, 0.0722])[: img.shape[-1]] if img.shape[-1] >= 3 else img[..., 0]
-        img = img / (255.0 if img.max() > 1.5 and img.max() <= 255 else (img.max() if img.max() > 1.5 else 1.0))
-        if gamma:
-            img = np.clip(img, 0, 1) ** gamma
-        if reduce > 1:
-            h, w = (img.shape[0] // reduce) * reduce, (img.shape[1] // reduce) * reduce
-            img = img[:h, :w].reshape(h // reduce, reduce, w // reduce, reduce).mean(axis=(1, 3))
-        out.append(img.astype(np.float32))
-    return out
-
 
 class PatchSampler:
     """

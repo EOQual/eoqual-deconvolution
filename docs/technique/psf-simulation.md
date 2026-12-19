@@ -24,9 +24,15 @@
   fréquences moyennes est surestimée d'environ 2 % ; 121 pixels la
   ramènent à 0.8 %.
 - **PSF aberrée** : ``optical_psf(sampling, zernike=, obscuration=,
-  jitter_sigma=, weights=)`` — diffraction en optique de Fourier d'une
-  pupille annulaire avec front d'onde en polynômes de Zernike, jitter et
-  intégration sur le pixel ; modèle de ``blind_optics`` ([§8.2.2](aveugle.md#822-modèle-optique-psfoptical_psf)) ;
+  spiders=, jitter_sigma=, smear_length=, smear_angle=, diffusion_sigma=,
+  weights=)`` — diffraction en optique de Fourier d'une pupille annulaire
+  (bras d'araignée éventuels) avec front d'onde en polynômes de Zernike,
+  jitter, filé, diffusion et intégration sur le pixel ; ``optical_psf_fine``
+  la donne avant intégration sur le pixel, sur la grille fine. Validation
+  à Q = 2 (pas de repliement) : FTO du filé et de la diffusion égales à
+  ``sinc(L·f_∥)`` et ``exp(−2π²σ²f²)`` à 2,5·10⁻³ près sur 61 px (écart dû
+  à la troncature des ailes) ; somme par blocs de ``optical_psf_fine``
+  égale à ``optical_psf`` (``tests/test_optics.py``) ; modèle de ``blind_optics`` ([§8.2.2](aveugle.md#822-modèle-optique-psfoptical_psf)) ;
   ``defocus_to_zernike`` convertit un déplacement du plan focal. Les
   modes se désignent par leur indice de Noll ou par leur nom usuel
   (``ZERNIKE_NAMES``, repris d'``eoqual.core.optics.pupil.NOLL_NAMES`` :
@@ -41,7 +47,54 @@
 - ``combine_psfs`` : convolution de PSF (chaîne optique ⊛ détecteur ⊛
   bougé) ; les variances s'ajoutent.
 - ``simulate.py`` : ``blur`` (circulaire ou miroir), ``add_noise``
-  (gaussien, Poisson par ``gain``), ``simulate_observation``.
+  (gaussien, Poisson par ``gain``), ``simulate_observation`` (flou sur la
+  grille du détecteur, le modèle discret des méthodes).
+- **Capteur échantillonné, avec repliement** :
+  ``simulate_sensor_image(scene, psf_fine, oversample, noise=(a, b),
+  bits=, data_range=)``. La scène est donnée sur une grille ``oversample``
+  fois plus fine que le détecteur ; elle est floutée par la PSF fine
+  (``optical_psf_fine`` : optique et flou hors optique, sans le pixel),
+  moyennée sur chaque bloc ``oversample × oversample`` (intégration sur
+  le pixel et décimation), bruitée (``Var = a + b·L`` : gaussien ``√a``
+  et Poisson de gain ``1/b``) puis quantifiée. À Q < 2, les fréquences de
+  la scène au-delà de Nyquist se replient dans l'image comme sur un vrai
+  capteur, ce que ``simulate_observation`` ne représente pas. Validation
+  (``tests/test_simulate_sensor.py``) : un Dirac au sous-pixel central
+  d'un pixel redonne ``optical_psf`` à 1e-14 près ; une sinusoïde à 0,7
+  cycle/pixel ressort à 0,3 cycle/pixel avec l'amplitude attendue (FTO
+  fine × noyau de Dirichlet de la moyenne par blocs, 1e-9 en relatif) ;
+  variance du bruit à 5 incertitudes-types (30 graines).
+- **Loi des PSF d'un instrument** (``instrument.py``, sans PyTorch) :
+  ``InstrumentPSFSampler`` tire des PSF à vérité connue pour
+  l'identification de la PSF et la restauration. Chaque tirage
+  (``PSFDraw``) fixe ``Q`` (valeur ou plage ; bande spectrale optionnelle,
+  ``Q ∝ λ``), la pupille (obturation, bras d'araignée), les modes de
+  Zernike **estimés** (``zernike``, les cibles ; par défaut ordres
+  radiaux 2 à 4 complets, Z4 à Z15) et des modes de **nuisance**
+  (``nuisance``, présents dans la PSF mais absents des cibles ; par
+  défaut Z16 à Z36, faibles). Les parties hors optique (``"jitter"``,
+  ``"smear"``, ``"diffusion"``, en pixels) ont une valeur **nominale**
+  (``known``, celle que l'on connaît) et une valeur **vraie** (``true``,
+  nominale plus une erreur gaussienne d'écart-type ``uncertainty``,
+  tronquée à 0) qui forme la PSF. ``psf_kwargs(draw)`` rend les
+  arguments d'``optical_psf`` correspondants ; la PSF du détecteur est la
+  somme par blocs de la PSF fine. Les plages par défaut sont
+  illustratives et se règlent sur le bilan de l'instrument visé.
+- **Scènes et paires de capteur** (``scenes.py``, sans PyTorch) :
+  ``load_training_images`` (images nettes en niveaux de gris dans
+  [0, 1]) ; ``SceneTileSampler`` (vignettes de ``tile · oversample``
+  échantillons fins, rotation d'un multiple de 90°, retournement) ;
+  ``SensorSampleGenerator`` (vignette, PSF tirée,
+  ``simulate_sensor_image`` avec ``a`` et ``b`` tirés dans leurs plages,
+  quantification optionnelle) rend un ``SensorSample`` : image bruitée,
+  image sans bruit, scène, tirage de PSF et ``(a, b)``. Bords
+  périodiques : la vignette est floutée comme un motif périodique.
+  Validation (``tests/test_instrument.py``, ``tests/test_scenes.py``) :
+  PSF du détecteur égale à ``optical_psf`` (1e-6, float32), coefficients
+  dans leurs plages, moyenne et écart-type de l'erreur sur les valeurs
+  nominales, vignettes extraites de la scène, image sans bruit égale à
+  ``simulate_sensor_image`` et variance du bruit, à 5
+  incertitudes-types ; aucun échec sur 30 graines.
 - ``plotting.py`` (Plotly via eoqual-viz) : ``plot_restoration``
   (galerie avec PSNR), ``plot_psf``, ``plot_mtf`` (coupe de ``|H|``
   jusqu'à Nyquist), ``plot_convergence`` avec ``ConvergenceRecorder``

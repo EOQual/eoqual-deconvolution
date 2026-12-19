@@ -244,7 +244,7 @@ poids de RAM, SEN2SR et Satlas.
   comptée mesurable si une variation de 0.05 onde le long d'elle change
   la PSF plus que son erreur d'estimation) : une direction à la précision
   annoncée par l'article (13 dB), six à neuf à 20 dB, une vingtaine sur
-  33 à 30 dB. Une image seule ne permet donc pas d'estimer 36 modes, ni
+  33 à 30 dB (``examples/identifiability.py``). Une image seule ne permet donc pas d'estimer 36 modes, ni
   même 15 ; une agrégation sur de nombreuses tuiles et images, si les
   erreurs ne sont pas biaisées, rapproche de ce régime.
 

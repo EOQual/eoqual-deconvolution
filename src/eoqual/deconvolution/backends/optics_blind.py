@@ -39,7 +39,7 @@ from eoqual.core.fourier.transform import perdecomp
 from eoqual.core.fourier.kernel import psf2otf
 from eoqual.core.image.tiling import tile_slices
 
-from ..psf import ZERNIKE_NAMES, optical_psf, wavefront_rms
+from ..psf import NON_OPTICAL, ZERNIKE_NAMES, optical_psf, wavefront_rms
 from ..utils import check_image, resolve_sigma, to_unit_range
 
 __all__ = ["OpticalModel", "OpticsBlindResult", "optics_blind_deconvolve", "blind_optics_deconvolve",
@@ -53,12 +53,13 @@ FIELD_MODELS = ("independent", "constant", "plane", "quadratic")
 
 
 def _key(name):
-    """Nom de paramètre normalisé : ``"jitter"`` ou indice de Noll."""
-    if name == "jitter":
-        return "jitter"
+    """Nom de paramètre normalisé : un des :data:`NON_OPTICAL` ou un indice de Noll."""
+    if name in NON_OPTICAL:
+        return name
     if isinstance(name, str):
         if name not in _NAME_TO_J:
-            raise ValueError(f"Paramètre inconnu {name!r} : 'jitter', un indice de Noll ou {sorted(_NAME_TO_J)}.")
+            raise ValueError(f"Paramètre inconnu {name!r} : {NON_OPTICAL}, un indice de Noll ou "
+                             f"{sorted(_NAME_TO_J)}.")
         j = _NAME_TO_J[name]
     else:
         j = int(name)
@@ -78,15 +79,19 @@ class OpticalModel:
         ``Q = λf/(Dp)`` (voir :func:`eoqual.deconvolution.psf.optical_psf`).
     free : dict
         Paramètres estimés et leurs bornes plausibles, ``{nom: (bas,
-        haut)}`` : ``"jitter"`` [pixels] ou un mode de Zernike (indice de
+        haut)}`` : ``"jitter"``, ``"smear"`` (longueur du filé, direction
+        ``smear_angle``), ``"diffusion"`` [pixels], ou un mode de Zernike (indice de
         Noll ou nom, ``"defocus"``, ``"astig_0"``…) [ondes ; coefficient
         de Noll, normalisé sur le disque plein — voir
         :meth:`wavefront_rms` pour l'écart RMS réel sur la pupille
         obstruée].
     fixed : dict
         Valeurs connues (mêmes noms), par défaut nulles.
-    obscuration, weights, size, oversample :
-        Transmis à :func:`optical_psf`.
+    obscuration, weights, size, oversample, spiders, spider_width, spider_angle :
+        Transmis à :func:`optical_psf` (pupille : obturation et bras
+        d'araignée).
+    smear_angle : float, default π/2
+        Direction du filé [rad] (``π/2`` : le long des colonnes).
     """
 
     sampling: object
@@ -96,6 +101,10 @@ class OpticalModel:
     weights: object = None
     size: int | None = None
     oversample: int = 5
+    spiders: int = 0
+    spider_width: float = 0.0
+    spider_angle: float = 0.0
+    smear_angle: float = float(np.pi / 2)
 
     def __post_init__(self):
         if not self.free:
@@ -104,8 +113,8 @@ class OpticalModel:
         for k, (lo, hi) in self._free:
             if not lo <= hi:
                 raise ValueError(f"Bornes invalides pour {k!r} : ({lo}, {hi}).")
-            if k == "jitter" and lo < 0:
-                raise ValueError("Le jitter est positif : borne basse ≥ 0.")
+            if k in NON_OPTICAL and lo < 0:
+                raise ValueError(f"{k} est positif : borne basse ≥ 0.")
         self._fixed = {_key(k): float(v) for k, v in self.fixed.items()}
         both = set(self._fixed) & {k for k, _ in self._free}
         if both:
@@ -124,7 +133,7 @@ class OpticalModel:
         """Paramètres complets (fixés et estimés) sous forme lisible."""
         out = {}
         for k, v in list(self._fixed.items()) + list(zip(self.names, np.asarray(theta, float))):
-            out["jitter" if k == "jitter" else ZERNIKE_NAMES.get(k, f"Z{k}")] = float(v)
+            out[k if k in NON_OPTICAL else ZERNIKE_NAMES.get(k, f"Z{k}")] = float(v)
         return out
 
     def wavefront_rms(self, theta) -> float:
@@ -135,25 +144,30 @@ class OpticalModel:
         """
         values = dict(self._fixed)
         values.update(zip(self.names, np.asarray(theta, dtype=np.float64)))
-        values.pop("jitter", None)
-        return wavefront_rms(values, self.obscuration)
+        for k in NON_OPTICAL:
+            values.pop(k, None)
+        return wavefront_rms(values, self.obscuration, spiders=self.spiders, spider_width=self.spider_width,
+                             spider_angle=self.spider_angle)
 
     def psf(self, theta) -> np.ndarray:
         """PSF pour le vecteur de paramètres libres ``θ``."""
         values = dict(self._fixed)
         values.update(zip(self.names, np.asarray(theta, dtype=np.float64)))
-        jitter = values.pop("jitter", 0.0)
+        jitter, smear, diffusion = (max(values.pop(k, 0.0), 0.0) for k in NON_OPTICAL)
         return optical_psf(self.sampling, zernike=values, obscuration=self.obscuration,
-                           jitter_sigma=max(jitter, 0.0), weights=self.weights, size=self.size,
-                           oversample=self.oversample)
+                           jitter_sigma=jitter, smear_length=smear, smear_angle=self.smear_angle,
+                           diffusion_sigma=diffusion, weights=self.weights, size=self.size,
+                           oversample=self.oversample, spiders=self.spiders, spider_width=self.spider_width,
+                           spider_angle=self.spider_angle)
 
     def starts(self, n: int) -> list[np.ndarray]:
         """Points de départ : grille sur le premier paramètre, milieu des autres intervalles (0 s'il y est)."""
         lo, hi = np.array(self.bounds).T
         mid = np.where((lo <= 0) & (hi >= 0), 0.0, (lo + hi) / 2)
-        if "jitter" in self.names:
-            i = self.names.index("jitter")
-            mid[i] = lo[i] + 0.3 * (hi[i] - lo[i])
+        for k in NON_OPTICAL:
+            if k in self.names:
+                i = self.names.index(k)
+                mid[i] = lo[i] + 0.3 * (hi[i] - lo[i])
         out = []
         for t in np.linspace(0.15, 0.85, max(n, 1)) if n > 1 else [0.5]:
             s = mid.copy()
@@ -500,6 +514,10 @@ def blind_optics_deconvolve(
     obscuration: float = 0.0,
     weights=None,
     psf_size: int | None = None,
+    spiders: int = 0,
+    spider_width: float = 0.0,
+    spider_angle: float = 0.0,
+    smear_angle: float = float(np.pi / 2),
     callback=None,
     **kwargs,
 ) -> np.ndarray:
@@ -507,7 +525,7 @@ def blind_optics_deconvolve(
     Signature commune (:func:`eoqual.deconvolution.runner.deconvolve`) de
     :func:`optics_blind_deconvolve` : le modèle optique se donne par
     mots-clés (``sampling`` obligatoire, ``free``, ``fixed``,
-    ``obscuration``…), ``psf`` doit valoir ``None``. Ne renvoie que l'image ;
+    ``obscuration``, ``spiders``…), ``psf`` doit valoir ``None``. Ne renvoie que l'image ;
     pour la PSF et les paramètres estimés, appeler
     :func:`optics_blind_deconvolve`.
 
@@ -522,5 +540,6 @@ def blind_optics_deconvolve(
     if sampling is None:
         raise ValueError("blind_optics nécessite sampling = λf/(Dp) de l'instrument.")
     model = OpticalModel(sampling, free if free is not None else {"defocus": (0.0, 0.25)},
-                         fixed or {}, obscuration, weights, psf_size)
+                         fixed or {}, obscuration, weights, psf_size, spiders=spiders, spider_width=spider_width,
+                         spider_angle=spider_angle, smear_angle=smear_angle)
     return optics_blind_deconvolve(image, model, sigma, **kwargs).image
