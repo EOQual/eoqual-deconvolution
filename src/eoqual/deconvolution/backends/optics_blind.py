@@ -59,8 +59,9 @@ def _key(name):
     if isinstance(name, str):
         if name not in _NAME_TO_J:
             raise ValueError(f"Paramètre inconnu {name!r} : 'jitter', un indice de Noll ou {sorted(_NAME_TO_J)}.")
-        return _NAME_TO_J[name]
-    j = int(name)
+        j = _NAME_TO_J[name]
+    else:
+        j = int(name)
     if j < 2:
         raise ValueError("Piston (j = 1) sans effet sur la PSF : indices de Noll ≥ 2.")
     return j

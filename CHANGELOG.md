@@ -4,6 +4,20 @@ Versions publiées et contenu de chacune.
 
 ## Version History
 
+Non publié
+
+:   -   eoqual-core épinglé sur v0.7.0. `annular_airy` vient de
+        `eoqual.core.optics.psf` (même formule, toujours importable depuis
+        `eoqual.deconvolution.psf`) ; `ZERNIKE_NAMES` reprend
+        `eoqual.core.optics.pupil.NOLL_NAMES` ; `defocus_to_zernike`
+        s'appuie sur `eoqual.core.optics.wavefront.focal_shift_to_defocus`
+        (mêmes valeurs).
+    -   `ZERNIKE_NAMES` nomme désormais aussi les modes 1 à 3 (`piston`,
+        `tilt_x`, `tilt_y`) : `blind_optics` affiche `tilt_x` et `tilt_y`
+        au lieu de `Z2` et `Z3`, et accepte ces noms dans `free` et
+        `fixed`. Le piston reste refusé, par son nom comme par son
+        indice.
+
 0.6.7 (2026-12-19)
 
 :   -   Dépendance eoqual-metrics v1.3.0 (qui suit eoqual-core

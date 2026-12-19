@@ -12,8 +12,9 @@
   pixel_pitch, obscuration=, defocus_radius=, motion_length=,
   motion_angle=, jitter_sigma=)``. Sur une grille ``oversample`` fois plus
   fine (7 par défaut) : diffraction d'une pupille annulaire
-  (``annular_airy`` : ``[2J1(v)/v − ε²·2J1(εv)/(εv)]²/(1 − ε²)²``, Born &
-  Wolf ; Mahajan), convolée par la défocalisation (disque), le filé
+  (``annular_airy`` d'``eoqual.core.optics.psf`` :
+  ``[2J1(v)/v − ε²·2J1(εv)/(εv)]²/(1 − ε²)²``, Born & Wolf ; Mahajan),
+  convolée par la défocalisation (disque), le filé
   (segment) et le jitter (gaussienne), puis **intégrée sur la surface de
   chaque pixel** (sommation par blocs) — d'où la FTM ``sinc(πf)`` du
   détecteur. Rayon d'Airy en pixels : ``eoqual.core.optics.psf.airy_radius_px``
@@ -26,7 +27,10 @@
   jitter_sigma=, weights=)`` — diffraction en optique de Fourier d'une
   pupille annulaire avec front d'onde en polynômes de Zernike, jitter et
   intégration sur le pixel ; modèle de ``blind_optics`` ([§8.2.2](aveugle.md#822-modèle-optique-psfoptical_psf)) ;
-  ``defocus_to_zernike`` convertit un déplacement du plan focal.
+  ``defocus_to_zernike`` convertit un déplacement du plan focal. Les
+  modes se désignent par leur indice de Noll ou par leur nom usuel
+  (``ZERNIKE_NAMES``, repris d'``eoqual.core.optics.pupil.NOLL_NAMES`` :
+  ``tilt_x``, ``defocus``, ``astig_0``…, piston exclu).
 - ``combine_psfs`` : convolution de PSF (chaîne optique ⊛ détecteur ⊛
   bougé) ; les variances s'ajoutent.
 - ``simulate.py`` : ``blur`` (circulaire ou miroir), ``add_noise``

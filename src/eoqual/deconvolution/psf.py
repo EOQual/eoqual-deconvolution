@@ -34,7 +34,9 @@ import numpy as np
 from scipy import ndimage
 
 from eoqual.core.fourier.kernel import convolve_circular
-from eoqual.core.optics.psf import airy_radius_px, integrated_profile, supersampled_coverage
+from eoqual.core.optics.psf import airy_radius_px, annular_airy, integrated_profile, supersampled_coverage
+from eoqual.core.optics.pupil import NOLL_NAMES
+from eoqual.core.optics.wavefront import focal_shift_to_defocus
 
 __all__ = [
     "gaussian_psf", "airy_psf", "moffat_psf", "disk_psf", "motion_psf", "center_psf",
@@ -205,38 +207,6 @@ def center_psf(psf: np.ndarray, size: int | None = None) -> np.ndarray:
     return out / out.sum()
 
 
-def annular_airy(r: np.ndarray, first_zero_radius: float, obscuration: float = 0.0) -> np.ndarray:
-    """
-    Intensité de diffraction d'une pupille annulaire, normalisée à 1 au
-    centre (Born & Wolf 1999 ; Mahajan 2001, pupilles annulaires) :
-
-    ``I(v) = [2J1(v)/v − ε² · 2J1(εv)/(εv)]² / (1 − ε²)²``,
-    ``v = 3.8317 r / r₀``, ``ε`` obturation centrale (rapport des diamètres).
-
-    Parameters
-    ----------
-    r : np.ndarray
-        Distance au centre [pixels].
-    first_zero_radius : float
-        Rayon ``r₀`` du premier anneau noir de la pupille **pleine**
-        (``1.22 λ f / (D p)``, :func:`eoqual.core.optics.psf.airy_radius_px`).
-    obscuration : float, default 0
-        Obturation centrale ``ε`` dans [0, 1[ (miroir secondaire d'un
-        télescope de Cassegrain, typiquement 0.2 à 0.4).
-    """
-    from scipy.special import j1
-
-    if not 0.0 <= obscuration < 1.0:
-        raise ValueError("obscuration doit être dans [0, 1[.")
-    v = 3.8317059702075125 * np.asarray(r, dtype=np.float64) / first_zero_radius
-    v = np.where(v == 0, 1e-12, v)
-    amp = 2 * j1(v) / v
-    if obscuration > 0:
-        ev = obscuration * v
-        amp = amp - obscuration**2 * 2 * j1(ev) / ev
-    return amp**2 / (1.0 - obscuration**2) ** 2
-
-
 def combine_psfs(*psfs: np.ndarray) -> np.ndarray:
     """
     Convolution de plusieurs PSF centrées (optique ⊛ détecteur ⊛ bougé...),
@@ -344,11 +314,9 @@ def system_psf(
 # PSF de diffraction avec aberrations (front d'onde en polynômes de Zernike)
 # ---------------------------------------------------------------------------
 
-#: Noms usuels des premiers modes de Zernike (indices de Noll).
-ZERNIKE_NAMES = {
-    4: "defocus", 5: "astig_45", 6: "astig_0", 7: "coma_y", 8: "coma_x",
-    9: "trefoil_y", 10: "trefoil_x", 11: "spherical",
-}
+#: Noms usuels des premiers modes de Zernike (indices de Noll 1 à 11) :
+#: :data:`eoqual.core.optics.pupil.NOLL_NAMES`.
+ZERNIKE_NAMES = dict(NOLL_NAMES)
 
 
 def defocus_to_zernike(delta_z: float, f_number: float, wavelength: float) -> float:
@@ -356,9 +324,11 @@ def defocus_to_zernike(delta_z: float, f_number: float, wavelength: float) -> fl
     Coefficient de Zernike ``a₄`` [ondes RMS] d'un déplacement du plan
     focal ``delta_z`` (même unité que ``wavelength``) pour une ouverture
     ``N = f/D`` : écart de front d'onde ``W₂₀ = Δz / (8 N²)`` (crête à
-    bord de pupille), ``a₄ = W₂₀ / (2√3 λ)``.
+    bord de pupille), ``a₄ = W₂₀ / (2√3 λ)``
+    (:func:`eoqual.core.optics.wavefront.focal_shift_to_defocus`, ramené en
+    ondes).
     """
-    return float(delta_z) / (8.0 * f_number**2) / (2.0 * np.sqrt(3.0) * wavelength)
+    return float(focal_shift_to_defocus(delta_z, f_number)) / wavelength
 
 
 def _zernike_array(zernike) -> np.ndarray:

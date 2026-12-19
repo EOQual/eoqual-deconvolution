@@ -116,7 +116,8 @@ Optique de Fourier (Fraunhofer), sur une grille fine de pas
 
 Défocalisation physique → coefficient : un déplacement ``Δz`` du plan
 focal à ouverture ``N = f/D`` donne ``W₂₀ = Δz/(8N²)`` (crête, au bord de
-pupille) et ``a₄ = W₂₀/(2√3 λ)`` ondes RMS (``psf.defocus_to_zernike``).
+pupille) et ``a₄ = W₂₀/(2√3 λ)`` ondes RMS (``psf.defocus_to_zernike``,
+qui s'appuie sur ``eoqual.core.optics.wavefront.focal_shift_to_defocus``).
 Ordres de grandeur : 0.05 onde RMS (Strehl ≈ 0.9) est un instrument bien
 réglé ; 0.25 onde RMS (Strehl ≈ 0.1) une défocalisation franche.
 

@@ -51,6 +51,16 @@ def test_defocus_to_zernike():
     assert defocus_to_zernike(8 * n**2 * 2 * np.sqrt(3) * lam, n, lam) == pytest.approx(1.0)
 
 
+def test_noms_de_zernike_et_piston_refuse():
+    from eoqual.core.optics.pupil import NOLL_NAMES
+    from eoqual.deconvolution.psf import ZERNIKE_NAMES
+
+    assert ZERNIKE_NAMES == NOLL_NAMES and ZERNIKE_NAMES[4] == "defocus"
+    with pytest.raises(ValueError):
+        OpticalModel(1.0, free={"piston": (0.0, 0.1)})
+    assert OpticalModel(1.0, free={"tilt_x": (-0.1, 0.1)}).names == [2]
+
+
 def test_polychromatic_is_weighted_sum():
     h = optical_psf([1.0, 1.2], weights=[1.0, 0.0], size=15)
     np.testing.assert_allclose(h, optical_psf(1.0, size=15), atol=1e-12)

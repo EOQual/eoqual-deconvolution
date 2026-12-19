@@ -202,7 +202,7 @@ les pixels manquants (`mask=`) est indispensable sur données réelles.
 
 | Module | Usage |
 |---|---|
-| [eoqual-core](https://github.com/EOQual/eoqual-core) | `psf2otf`, convolution circulaire, estimation du bruit, profils de PSF intégrés sur le pixel, rayon d'Airy en pixels, décomposition périodique + lisse |
+| [eoqual-core](https://github.com/EOQual/eoqual-core) | `psf2otf`, convolution circulaire, estimation du bruit, profils de PSF intégrés sur le pixel, rayon d'Airy en pixels, tache d'Airy annulaire, polynômes de Zernike et leurs noms, conversion de défocalisation, décomposition périodique + lisse |
 | [eoqual-metrics](https://github.com/EOQual/eoqual-metrics) | PSNR, SSIM, indice de netteté SI (réglage, benchmark, figures) |
 | [eoqual-viz](https://github.com/EOQual/eoqual-viz) | galerie d'images et courbes Plotly |
 | [eoqual-denoising](https://github.com/EOQual/eoqual-denoising) | débruiteurs du Plug-and-Play (extras `pnp`, `deep`) |
