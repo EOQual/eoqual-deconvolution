@@ -37,6 +37,19 @@
   modes se désignent par leur indice de Noll ou par leur nom usuel
   (``ZERNIKE_NAMES``, repris d'``eoqual.core.optics.pupil.NOLL_NAMES`` :
   ``tilt_x``, ``defocus``, ``astig_0``…, piston exclu).
+- **Plan de calcul** : ``optical_psf_plan(sampling, modes=, …)`` fige
+  tout ce qui ne dépend ni des coefficients ni du flou hors optique
+  (pupille par ``pupil_mask``, base de Zernike des ``modes`` choisis,
+  grille FFT et poids de chaque longueur d'onde) ;
+  ``plan.evaluate(coeffs, jitter_sigma=, smear_length=,
+  diffusion_sigma=, fine=)`` rend la PSF du détecteur ou fine.
+  ``optical_psf`` et ``optical_psf_fine`` passent par ce plan : la
+  géométrie n'est définie qu'à un endroit. Validation : identique au bit
+  près à ``optical_psf`` (modes choisis, bande, araignées, flou hors
+  optique, ``tests/test_optics.py``). Le plan expose la pupille, la
+  base et les grilles (``plan.terms``) : une autre bibliothèque de calcul
+  peut évaluer la même PSF, par exemple une version différentiable, sans
+  reconstruire la géométrie.
 - ``wavefront_rms(zernike, obscuration)`` : écart RMS réel du front
   d'onde sur la pupille annulaire, piston exclu. Les coefficients de
   ``optical_psf`` sont normalisés sur le disque plein ; avec une

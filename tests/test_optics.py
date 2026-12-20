@@ -10,7 +10,9 @@ from eoqual.deconvolution.backends.linear import wiener_hunt_parameters
 from eoqual.deconvolution.backends.optics_blind import (
     OpticalModel, _smooth_field, estimate_optical_parameters, optics_blind_deconvolve,
 )
-from eoqual.deconvolution.psf import defocus_to_zernike, optical_psf, optical_psf_fine, system_psf, wavefront_rms
+from eoqual.deconvolution.psf import (
+    defocus_to_zernike, optical_psf, optical_psf_fine, optical_psf_plan, system_psf, wavefront_rms,
+)
 from eoqual.deconvolution.simulate import simulate_observation
 from eoqual.deconvolution.tuning.criteria import wiener_hunt_evidence
 
@@ -294,6 +296,29 @@ def test_optical_psf_fine_somme_par_blocs_redonne_optical_psf():
     # PSF symétrique : maximum au sous-pixel central du pixel central
     sym = optical_psf_fine(1.0, obscuration=0.3, size=9, oversample=5)
     assert np.unravel_index(sym.argmax(), sym.shape) == (22, 22)
+
+
+def test_plan_redonne_optical_psf_sur_un_sous_ensemble_de_modes():
+    # Le plan (géométrie figée) donne exactement optical_psf : modes choisis,
+    # bande spectrale, araignées, flou hors optique, grilles détecteur et fine.
+    kw = dict(obscuration=0.3, weights=[1.0, 2.0, 0.5], spiders=3, spider_width=0.03, spider_angle=0.4, size=13,
+              oversample=3)
+    q = [0.9, 1.0, 1.15]
+    plan = optical_psf_plan(q, modes=("defocus", 6, 8, 11), smear_angle=1.2, **kw)
+    assert plan.modes == (4, 6, 8, 11) and plan.fine_n == 39 and len(plan.terms) == 3
+    a = [0.12, -0.04, 0.03, 0.02]
+    nonopt = dict(jitter_sigma=0.3, smear_length=0.6, diffusion_sigma=0.2)
+    ref = optical_psf(q, zernike=dict(zip(plan.modes, a)), smear_angle=1.2, **nonopt, **kw)
+    np.testing.assert_array_equal(plan.evaluate(a, **nonopt), ref)
+    ref_fine = optical_psf_fine(q, zernike=dict(zip(plan.modes, a)), smear_angle=1.2, **nonopt, **kw)
+    np.testing.assert_array_equal(plan.evaluate(a, fine=True, **nonopt), ref_fine)
+    np.testing.assert_array_equal(plan.evaluate(), optical_psf(q, **kw))
+    with pytest.raises(ValueError):
+        plan.evaluate([0.1])
+    with pytest.raises(ValueError):
+        optical_psf_plan(1.0, modes=(4, 4))
+    with pytest.raises(ValueError):
+        optical_psf_plan(1.0, modes=(0,))
 
 
 def test_optical_model_parties_hors_optique():

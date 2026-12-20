@@ -53,6 +53,16 @@ Non publié
         (banc rejoué sur le simulateur à repliement, `benchmark.md`
         §7.1). `aveugle.md` §8.2.5 : 24 % environ (et non 25 %) en
         inversant la seule défocalisation.
+    -   **Plan de calcul de la PSF** : `psf.optical_psf_plan` et
+        `OpticalPSFPlan.evaluate` (géométrie figée : pupille, base de
+        Zernike des modes choisis, grilles par longueur d'onde) ;
+        `optical_psf` et `optical_psf_fine` passent par lui, PSF
+        identiques au bit près. Le plan sert aussi à calculer la même
+        PSF hors de NumPy (PSF différentiable). `psf.nonoptical_otf`
+        devient public.
+    -   `SceneTileSampler` garde les scènes flottantes dans leur type
+        (float32 : moitié moins de mémoire par processus de tirage) ;
+        vignettes toujours rendues en float64.
 
 0.6.9 (2026-12-19)
 

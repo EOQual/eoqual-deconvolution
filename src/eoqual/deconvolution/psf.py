@@ -34,6 +34,8 @@ sur-échantillonnage (moyenne de ``supersample²`` sous-pixels).
 """
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+
 import numpy as np
 from scipy import ndimage
 
@@ -46,6 +48,7 @@ from eoqual.core.optics.wavefront import wavefront_rms as core_wavefront_rms
 __all__ = [
     "gaussian_psf", "airy_psf", "moffat_psf", "disk_psf", "motion_psf", "center_psf",
     "system_psf", "combine_psfs", "annular_airy", "optical_psf", "optical_psf_fine", "defocus_to_zernike",
+    "optical_psf_plan", "OpticalPSFPlan", "PlanTerm", "nonoptical_otf",
     "wavefront_rms",
     "ZERNIKE_NAMES", "NON_OPTICAL",
 ]
@@ -526,9 +529,127 @@ def optical_psf_fine(
     return out / out.sum()
 
 
-def _optical_fine(sampling, zernike, obscuration, jitter_sigma, weights, size, oversample, pupil_samples,
-                  spiders, smear_length, smear_angle, diffusion_sigma):
-    """PSF sur la grille fine (avant clip et intégration), côté ``n`` du détecteur, ``oversample``."""
+@dataclass
+class PlanTerm:
+    """
+    Une longueur d'onde d'un :class:`OpticalPSFPlan`.
+
+    Attributes
+    ----------
+    weight : float
+        Poids spectral (non normalisé, comme ``weights``).
+    sampling : float
+        ``Q`` à cette longueur d'onde.
+    phase_scale : float
+        Facteur ``2π · Q₁ / Q`` : phase [rad] = ``phase_scale · Σ a_j Z_j``.
+    n_fft : int
+        Côté de la grille FFT (pupille et plan focal fin).
+    mask : np.ndarray
+        Transmission de la pupille ``(n_fft, n_fft)``
+        (:func:`eoqual.core.optics.pupil.pupil_mask`), centre en
+        ``n_fft // 2``.
+    basis : np.ndarray
+        Modes de Zernike ``(K, n_fft, n_fft)`` dans l'ordre de
+        ``OpticalPSFPlan.modes``.
+    """
+
+    weight: float
+    sampling: float
+    phase_scale: float
+    n_fft: int
+    mask: np.ndarray
+    basis: np.ndarray
+
+
+@dataclass
+class OpticalPSFPlan:
+    """
+    Géométrie figée du calcul de :func:`optical_psf` : tout ce qui ne
+    dépend pas des coefficients de Zernike ni du flou hors optique. Sert à
+    évaluer la PSF de nombreuses fois (:meth:`evaluate`) et à la calculer
+    hors de NumPy (PSF différentiable d'eoqual-neural), sur exactement la
+    même pupille et la même grille.
+
+    Le calcul, par longueur d'onde : ``|FFT(ifftshift(mask · exp(i ·
+    phase_scale · Σ a_j Z_j)))|²``, filtré par la FTO hors optique
+    (:func:`nonoptical_otf`), recentré par ``fftshift``, recadré à
+    ``fine_n × fine_n`` autour de ``n_fft // 2``, normalisé par sa somme
+    sur toute la grille, pondéré par ``weight`` ; puis valeurs négatives
+    mises à 0 et, pour la PSF du détecteur, somme des blocs ``oversample ×
+    oversample``.
+
+    Attributes
+    ----------
+    modes : tuple of int
+        Indices de Noll des coefficients attendus, dans l'ordre.
+    size, oversample : int
+        Côté de la PSF du détecteur et sur-échantillonnage de la grille fine.
+    smear_angle : float
+        Direction du filé [rad].
+    terms : list of PlanTerm
+    """
+
+    modes: tuple
+    size: int
+    oversample: int
+    smear_angle: float
+    terms: list = field(default_factory=list)
+
+    @property
+    def fine_n(self) -> int:
+        """Côté de la PSF sur la grille fine."""
+        return self.size * self.oversample
+
+    def evaluate(self, coeffs=None, *, jitter_sigma: float = 0.0, smear_length: float = 0.0,
+                 diffusion_sigma: float = 0.0, fine: bool = False) -> np.ndarray:
+        """
+        PSF du détecteur (ou fine si ``fine``) pour les coefficients
+        ``coeffs`` (un par mode de ``modes``, en ondes) ; identique à
+        :func:`optical_psf` / :func:`optical_psf_fine` aux mêmes
+        paramètres.
+        """
+        coeffs = np.zeros(len(self.modes)) if coeffs is None else np.asarray(coeffs, dtype=np.float64)
+        if coeffs.shape != (len(self.modes),):
+            raise ValueError(f"{len(self.modes)} coefficients attendus (modes {self.modes}).")
+        out = _evaluate_plan(self, coeffs, jitter_sigma, smear_length, diffusion_sigma)
+        out = np.clip(out, 0, None)
+        if fine:
+            return out / out.sum()
+        n, o = self.size, self.oversample
+        det = out.reshape(n, o, n, o).sum(axis=(1, 3))
+        return det / det.sum()
+
+
+def optical_psf_plan(
+    sampling,
+    *,
+    modes=(4,),
+    obscuration: float = 0.0,
+    weights=None,
+    size: int | None = None,
+    oversample: int = 5,
+    pupil_samples: int | None = None,
+    spiders: int = 0,
+    spider_width: float = 0.0,
+    spider_angle: float = 0.0,
+    smear_angle: float = 0.0,
+) -> OpticalPSFPlan:
+    """
+    Plan de calcul de :func:`optical_psf` pour les modes de Zernike
+    ``modes`` (indices de Noll ou noms de :data:`ZERNIKE_NAMES`).
+
+    Les paramètres sont ceux d':func:`optical_psf` ; ``size`` par défaut :
+    celui de la seule diffraction (six anneaux noirs, au moins 9). Le flou
+    hors optique (jitter, filé, diffusion) n'entre pas dans le plan : il
+    est donné à l'évaluation.
+
+    Examples
+    --------
+    >>> plan = optical_psf_plan(1.0, modes=range(4, 16), obscuration=0.3, size=15)
+    >>> h = plan.evaluate([0.1] + [0.0] * 11, jitter_sigma=0.3)
+    >>> bool(np.allclose(h, optical_psf(1.0, zernike={4: 0.1}, obscuration=0.3, jitter_sigma=0.3, size=15)))
+    True
+    """
     qs = np.atleast_1d(np.asarray(sampling, dtype=np.float64))
     if np.any(qs <= 0):
         raise ValueError("sampling (λf/(Dp)) doit être strictement positif.")
@@ -537,21 +658,21 @@ def _optical_fine(sampling, zernike, obscuration, jitter_sigma, weights, size, o
         raise ValueError("weights doit avoir la taille de sampling, positif, de somme non nulle.")
     if oversample < 1 or oversample % 2 == 0:
         raise ValueError("oversample doit être un entier impair ≥ 1.")
-    for name, v in (("jitter_sigma", jitter_sigma), ("smear_length", smear_length),
-                    ("diffusion_sigma", diffusion_sigma)):
-        if v < 0:
-            raise ValueError(f"{name} doit être positif ou nul.")
     if not 0.0 <= obscuration < 1.0:
         raise ValueError("obscuration doit être dans [0, 1[.")
-    if spiders[0] < 0 or spiders[1] < 0:
+    if spiders < 0 or spider_width < 0:
         raise ValueError("spiders et spider_width doivent être positifs ou nuls.")
-    coeffs = _zernike_array(zernike)
+    inv = {v: k for k, v in ZERNIKE_NAMES.items()}
+    modes = tuple(inv[m] if isinstance(m, str) else int(m) for m in modes)
+    if any(j < 1 for j in modes) or len(set(modes)) != len(modes):
+        raise ValueError("modes : indices de Noll ≥ 1, distincts.")
     if size is None:
-        size = max(9, 2 * np.ceil(6 * 0.61 * qs.max() + 3 * jitter_sigma + smear_length / 2
-                                  + 3 * diffusion_sigma) + 1)
+        size = max(9, 2 * np.ceil(6 * 0.61 * qs.max()) + 1)
     n = _odd(size)
     fine_n = n * oversample
-    out = np.zeros((fine_n, fine_n))
+    nterms = max(modes, default=0)
+    idx = [j - 1 for j in modes]
+    terms = []
     for q, wk in zip(qs, w):
         if wk == 0:
             continue
@@ -559,22 +680,56 @@ def _optical_fine(sampling, zernike, obscuration, jitter_sigma, weights, size, o
         n_fft = int(np.ceil(oversample * q * dp))
         n_fft = max(n_fft + (n_fft % 2), fine_n + 1)
         diameter = n_fft / (oversample * q)           # un pixel focal fin = p / oversample
-        mask, basis = _pupil_and_basis(n_fft, diameter, obscuration, coeffs.size, spiders)
-        phase = (2 * np.pi * qs[0] / q) * np.tensordot(coeffs, basis, axes=(0, 0)) if coeffs.size else 0.0
-        field = np.fft.fft2(np.fft.ifftshift(mask * np.exp(1j * phase)))
-        psf = np.abs(field) ** 2
-        otf = _nonoptical_otf(n_fft, oversample, jitter_sigma, smear_length, smear_angle, diffusion_sigma)
+        mask, basis = _pupil_and_basis(n_fft, diameter, obscuration, nterms,
+                                       (spiders, spider_width, spider_angle))
+        terms.append(PlanTerm(float(wk), float(q), float(2 * np.pi * qs[0] / q), n_fft, mask, basis[idx]))
+    return OpticalPSFPlan(modes, n, int(oversample), float(smear_angle), terms)
+
+
+def _evaluate_plan(plan: OpticalPSFPlan, coeffs, jitter_sigma, smear_length, diffusion_sigma) -> np.ndarray:
+    """PSF sur la grille fine, avant mise à 0 des négatifs et intégration sur le pixel."""
+    fine_n = plan.fine_n
+    out = np.zeros((fine_n, fine_n))
+    for t in plan.terms:
+        phase = t.phase_scale * np.tensordot(coeffs, t.basis, axes=(0, 0)) if coeffs.size else 0.0
+        amplitude = np.fft.fft2(np.fft.ifftshift(t.mask * np.exp(1j * phase)))
+        psf = np.abs(amplitude) ** 2
+        otf = nonoptical_otf(t.n_fft, plan.oversample, jitter_sigma, smear_length, plan.smear_angle,
+                             diffusion_sigma)
         if otf is not None:
             psf = np.fft.ifft2(np.fft.fft2(psf) * otf).real
         psf = np.fft.fftshift(psf)
-        c = n_fft // 2
+        c = t.n_fft // 2
         crop = psf[c - fine_n // 2 : c + fine_n // 2 + 1, c - fine_n // 2 : c + fine_n // 2 + 1]
-        out += wk * crop / psf.sum()
-    return out, n, oversample
+        out += t.weight * crop / psf.sum()
+    return out
 
 
-def _nonoptical_otf(n_fft, oversample, jitter_sigma, smear_length, smear_angle, diffusion_sigma):
-    """FTO du flou hors optique (jitter, filé, diffusion) sur la grille fine, ``None`` s'il est nul."""
+def _optical_fine(sampling, zernike, obscuration, jitter_sigma, weights, size, oversample, pupil_samples,
+                  spiders, smear_length, smear_angle, diffusion_sigma):
+    """PSF sur la grille fine (avant clip et intégration), côté ``n`` du détecteur, ``oversample``."""
+    for name, v in (("jitter_sigma", jitter_sigma), ("smear_length", smear_length),
+                    ("diffusion_sigma", diffusion_sigma)):
+        if v < 0:
+            raise ValueError(f"{name} doit être positif ou nul.")
+    coeffs = _zernike_array(zernike)
+    if size is None:
+        qmax = float(np.max(np.atleast_1d(np.asarray(sampling, dtype=np.float64))))
+        size = max(9, 2 * np.ceil(6 * 0.61 * qmax + 3 * jitter_sigma + smear_length / 2
+                                  + 3 * diffusion_sigma) + 1)
+    plan = optical_psf_plan(sampling, modes=range(1, coeffs.size + 1), obscuration=obscuration, weights=weights,
+                            size=size, oversample=oversample, pupil_samples=pupil_samples, spiders=spiders[0],
+                            spider_width=spiders[1], spider_angle=spiders[2], smear_angle=smear_angle)
+    return _evaluate_plan(plan, coeffs, jitter_sigma, smear_length, diffusion_sigma), plan.size, plan.oversample
+
+
+def nonoptical_otf(n_fft, oversample, jitter_sigma, smear_length, smear_angle, diffusion_sigma):
+    """
+    FTO du flou hors optique sur une grille fine ``n_fft × n_fft`` (fréquences
+    de ``np.fft.fftfreq``, pas ``p / oversample``) : jitter et diffusion
+    gaussiens ``exp(−2π² σ² f²)``, filé ``sinc(L · f_∥)`` dans la direction
+    ``smear_angle`` ; longueurs en pixels du détecteur. ``None`` si tout est nul.
+    """
     if jitter_sigma <= 0 and smear_length <= 0 and diffusion_sigma <= 0:
         return None
     fy = np.fft.fftfreq(n_fft)[:, None]

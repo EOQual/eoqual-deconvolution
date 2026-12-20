@@ -80,7 +80,9 @@ class SceneTileSampler:
     Parameters
     ----------
     images : sequence of np.ndarray
-        Scènes sur la grille fine (:func:`load_training_images`).
+        Scènes sur la grille fine (:func:`load_training_images`) ; gardées
+        dans leur type flottant (float32 conseillé pour les grandes
+        scènes), vignettes rendues en float64.
     tile : int
         Côté de la vignette en pixels du détecteur.
     oversample : int
@@ -89,7 +91,9 @@ class SceneTileSampler:
 
     def __init__(self, images, tile: int, oversample: int):
         side = int(tile) * int(oversample)
-        self.images = [np.asarray(im, dtype=np.float64) for im in images if min(im.shape) >= side]
+        # flottants gardés tels quels (float32 : moitié moins de mémoire, copiée dans chaque processus de tirage)
+        self.images = [im if np.issubdtype(im.dtype, np.floating) else im.astype(np.float64)
+                       for im in map(np.asarray, images) if min(im.shape) >= side]
         if not self.images:
             raise ValueError(f"Aucune image d'au moins {side} échantillons de côté.")
         self.tile, self.oversample, self.side = int(tile), int(oversample), side
@@ -101,7 +105,7 @@ class SceneTileSampler:
         t = np.rot90(im[r : r + self.side, c : c + self.side], rng.integers(4))
         if rng.random() < 0.5:
             t = t[:, ::-1]
-        return np.ascontiguousarray(t)
+        return np.ascontiguousarray(t, dtype=np.float64)
 
 
 @dataclass
