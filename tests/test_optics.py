@@ -299,8 +299,10 @@ def test_optical_psf_fine_somme_par_blocs_redonne_optical_psf():
 
 
 def test_plan_redonne_optical_psf_sur_un_sous_ensemble_de_modes():
-    # Le plan (géométrie figée) donne exactement optical_psf : modes choisis,
-    # bande spectrale, araignées, flou hors optique, grilles détecteur et fine.
+    # Le plan (géométrie figée) redonne optical_psf : modes choisis, bande
+    # spectrale, araignées, flou hors optique, grilles détecteur et fine. Base
+    # réduite contre base dense complétée de zéros : l'ordre de sommation peut
+    # changer le dernier bit selon la plateforme, d'où la tolérance relative.
     kw = dict(obscuration=0.3, weights=[1.0, 2.0, 0.5], spiders=3, spider_width=0.03, spider_angle=0.4, size=13,
               oversample=3)
     q = [0.9, 1.0, 1.15]
@@ -309,10 +311,10 @@ def test_plan_redonne_optical_psf_sur_un_sous_ensemble_de_modes():
     a = [0.12, -0.04, 0.03, 0.02]
     nonopt = dict(jitter_sigma=0.3, smear_length=0.6, diffusion_sigma=0.2)
     ref = optical_psf(q, zernike=dict(zip(plan.modes, a)), smear_angle=1.2, **nonopt, **kw)
-    np.testing.assert_array_equal(plan.evaluate(a, **nonopt), ref)
+    np.testing.assert_allclose(plan.evaluate(a, **nonopt), ref, rtol=1e-12, atol=1e-15)
     ref_fine = optical_psf_fine(q, zernike=dict(zip(plan.modes, a)), smear_angle=1.2, **nonopt, **kw)
-    np.testing.assert_array_equal(plan.evaluate(a, fine=True, **nonopt), ref_fine)
-    np.testing.assert_array_equal(plan.evaluate(), optical_psf(q, **kw))
+    np.testing.assert_allclose(plan.evaluate(a, fine=True, **nonopt), ref_fine, rtol=1e-12, atol=1e-15)
+    np.testing.assert_allclose(plan.evaluate(), optical_psf(q, **kw), rtol=1e-12, atol=1e-15)
     with pytest.raises(ValueError):
         plan.evaluate([0.1])
     with pytest.raises(ValueError):
