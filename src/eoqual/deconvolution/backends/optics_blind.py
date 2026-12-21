@@ -160,6 +160,24 @@ class OpticalModel:
                            oversample=self.oversample, spiders=self.spiders, spider_width=self.spider_width,
                            spider_angle=self.spider_angle)
 
+    def theta_from(self, values: dict) -> np.ndarray:
+        """
+        Vecteur ``θ`` (ordre de :attr:`names`) à partir de valeurs nommées
+        (mêmes noms que ``free`` : partie hors optique, indice de Noll ou nom
+        de mode), ramenées dans les bornes ; les paramètres absents prennent
+        le milieu de leur intervalle (0 s'il y est).
+        """
+        given = {_key(k): float(v) for k, v in values.items()}
+        unknown = set(given) - set(self.names)
+        if unknown:
+            raise ValueError(f"Paramètres non libres : {sorted(map(str, unknown))}.")
+        lo, hi = np.array(self.bounds).T
+        theta = np.where((lo <= 0) & (hi >= 0), 0.0, (lo + hi) / 2)
+        for i, k in enumerate(self.names):
+            if k in given:
+                theta[i] = given[k]
+        return np.clip(theta, lo, hi)
+
     def starts(self, n: int) -> list[np.ndarray]:
         """Points de départ : grille sur le premier paramètre, milieu des autres intervalles (0 s'il y est)."""
         lo, hi = np.array(self.bounds).T
@@ -275,15 +293,16 @@ class _Evidence:
         return float(np.sqrt(np.mean(self.P / s)))
 
 
-def _fit_evidence(y, model: OpticalModel, n_starts: int, prior_std: dict | None, beta):
+def _fit_evidence(y, model: OpticalModel, n_starts: int, prior_std: dict | None, beta, initial=None):
     crit = _Evidence(y, beta)
     penalty = _prior_penalty(model, prior_std)
 
     def cost(theta):
         return crit(model.psf(theta)) + penalty(theta)
 
+    starts = model.starts(n_starts) if initial is None else [initial] + model.starts(n_starts - 1)[: n_starts - 1]
     best = None
-    for s in model.starts(n_starts):
+    for s in starts:
         r = optimize.minimize(cost, s, method="L-BFGS-B", bounds=model.bounds,
                               options={"eps": 2e-3, "maxiter": 60})
         if best is None or r.fun < best.fun:
@@ -342,10 +361,16 @@ def estimate_optical_parameters(
     prior_std: dict | None = None,
     prior_exponent: float | None = DEFAULT_PRIOR_EXPONENT,
     data_range: tuple[float, float] | None = None,
+    initial: dict | None = None,
 ) -> tuple[np.ndarray, float]:
     """
     Paramètres libres ``θ`` du modèle optique pour une image (ou une
     tuile), et σ du bruit estimé au passage.
+
+    ``initial`` (valeurs nommées, :meth:`OpticalModel.theta_from`) : premier
+    point de départ de « evidence », les ``n_starts − 1`` autres venant de
+    la grille habituelle (aucun avec ``n_starts=1``) ; point de départ de
+    « l0 ». Par exemple l'estimation d'une autre méthode, à raffiner.
 
     Returns
     -------
@@ -356,10 +381,11 @@ def estimate_optical_parameters(
         raise ValueError(f"estimator doit valoir {ESTIMATORS}, reçu {estimator!r}.")
     y = check_image(image)
     yu, _, scale = to_unit_range(y, data_range)
+    theta0 = None if initial is None else model.theta_from(initial)
     if estimator == "evidence":
-        theta, crit = _fit_evidence(yu, model, n_starts, prior_std, prior_exponent)
+        theta, crit = _fit_evidence(yu, model, n_starts, prior_std, prior_exponent, theta0)
     else:
-        theta = _refine_l0(yu, model, model.starts(1)[0])
+        theta = _refine_l0(yu, model, model.starts(1)[0] if theta0 is None else theta0)
         crit = _Evidence(yu, prior_exponent)
     return theta, crit.sigma(model.psf(theta)) * scale
 
@@ -410,6 +436,7 @@ def optics_blind_deconvolve(
     restore: str = "tv_primal_dual",
     restore_kwargs: dict | None = None,
     data_range: tuple[float, float] | None = None,
+    initial: dict | None = None,
 ) -> OpticsBlindResult:
     """
     Déconvolution aveugle contrainte par l'optique : estime les paramètres
@@ -456,6 +483,10 @@ def optics_blind_deconvolve(
         Paramètres de ``restore`` (``sigma`` est fourni).
     data_range : tuple, optional
         Plage de l'image pour la normalisation (défaut : min/max).
+    initial : dict, optional
+        Point de départ de l'estimation, valeurs nommées comme ``free``
+        (:func:`estimate_optical_parameters`), le même pour toutes les
+        tuiles.
 
     Returns
     -------
@@ -470,7 +501,7 @@ def optics_blind_deconvolve(
     if tile_size is None:
         theta, s_est = estimate_optical_parameters(y, model, estimator=estimator, n_starts=n_starts,
                                                    prior_std=prior_std, prior_exponent=prior_exponent,
-                                                   data_range=data_range)
+                                                   data_range=data_range, initial=initial)
         s = resolve_sigma(y, s_est if sigma is None else sigma)
         h = model.psf(theta)
         restored = deconvolve(y, h, restore, sigma=s, **kw)
@@ -483,7 +514,7 @@ def optics_blind_deconvolve(
     for sl in tiles:
         t, st = estimate_optical_parameters(y[sl], model, estimator=estimator, n_starts=n_starts,
                                             prior_std=prior_std, prior_exponent=prior_exponent,
-                                            data_range=rng)
+                                            data_range=rng, initial=initial)
         thetas.append(t)
         sigmas.append(st)
         centres.append([(sl[0].start + sl[0].stop) / 2 / y.shape[0] - 0.5,

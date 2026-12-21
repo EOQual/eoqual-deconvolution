@@ -63,6 +63,11 @@ Non publié
     -   `SceneTileSampler` garde les scènes flottantes dans leur type
         (float32 : moitié moins de mémoire par processus de tirage) ;
         vignettes toujours rendues en float64.
+    -   **Point de départ de `blind_optics`** : `initial` (valeurs
+        nommées comme `free`) dans `estimate_optical_parameters` et
+        `optics_blind_deconvolve` ; premier départ de « evidence » (les
+        autres viennent de la grille), départ de « l0 ». Sert à raffiner
+        l'estimation d'une autre méthode. `OpticalModel.theta_from`.
 
 0.6.9 (2026-12-19)
 

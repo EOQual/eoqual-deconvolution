@@ -183,7 +183,10 @@ analytiquement :
   spectre (pire cas 5.7 dB), β = 4 sous-estime les défocalisations ;
 - θ est optimisé par L-BFGS-B dans ses bornes (gradient par différences
   finies), depuis ``n_starts`` = 3 points répartis sur la plage du
-  premier paramètre (le critère n'est pas convexe en θ) ;
+  premier paramètre (le critère n'est pas convexe en θ) ; ``initial``
+  (valeurs nommées) remplace le premier de ces points, par exemple pour
+  raffiner l'estimation d'une autre méthode (il sert aussi de départ à
+  « l0 ») ;
 - ``prior_std`` ajoute un a priori gaussien ``½ Σ ((θ − θ₀)/τ)²``
   centré au milieu des bornes, quand une valeur nominale est connue avec
   une incertitude.

@@ -249,6 +249,27 @@ def test_blind_optics_runner_and_tiles(blurred):
     assert res.image.shape == blurred.shape and np.isfinite(res.image).all()
 
 
+def test_point_de_depart_initial(blurred):
+    m = OpticalModel(1.0, free={"defocus": (0, 0.3), "astig_0": (-0.1, 0.1), "jitter": (0.0, 0.8)}, size=9)
+    np.testing.assert_allclose(m.theta_from({"defocus": 0.5, "jitter": 0.2}), [0.3, 0.0, 0.2])   # borné, 0 au milieu
+    np.testing.assert_allclose(m.theta_from({4: 0.1, "astig_0": -0.05}), [0.1, -0.05, 0.0])       # jitter absent : 0
+    with pytest.raises(ValueError):
+        m.theta_from({"coma_x": 0.01})                                     # mode non libre
+    # n_starts = 1 : le seul départ est initial ; L-BFGS-B ne remonte pas le critère
+    m1 = OpticalModel(1.0, free={"defocus": (0, 0.3)}, fixed={"jitter": 0.4}, size=9)
+    from eoqual.deconvolution.backends.optics_blind import _Evidence
+    from eoqual.deconvolution.utils import to_unit_range
+
+    crit = _Evidence(to_unit_range(blurred)[0], 3.0)
+    for a0 in (0.02, 0.28):
+        theta, _ = estimate_optical_parameters(blurred, m1, n_starts=1, initial={"defocus": a0})
+        assert crit(m1.psf(theta)) <= crit(m1.psf([a0])) + 1e-12
+    t_l0, _ = estimate_optical_parameters(blurred, m1, estimator="l0", initial={"defocus": 0.1})
+    assert 0.0 <= t_l0[0] <= 0.3
+    res = optics_blind_deconvolve(blurred, m1, SIGMA, n_starts=1, initial={"defocus": 0.1}, restore="wiener_hunt")
+    assert 0.0 <= res.params["defocus"] <= 0.3
+
+
 def test_field_models():
     c = np.array([[u, v] for u in (-0.3, 0.0, 0.3) for v in (-0.3, 0.0, 0.3)])
     plane = 0.1 + 0.2 * c[:, :1] - 0.1 * c[:, 1:]
