@@ -4,7 +4,7 @@ Versions publiées et contenu de chacune.
 
 ## Version History
 
-Non publié
+0.7.0 (2026-12-21)
 
 :   -   **Documentation** : `aveugle.md` §8.2.5 distingue les deux
         symétries de signe. Inverser tous les modes pairs donne
