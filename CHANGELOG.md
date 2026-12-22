@@ -4,7 +4,7 @@ Versions publiées et contenu de chacune.
 
 ## Version History
 
-Non publié
+0.7.1 (2026-12-22)
 
 :   -   `psf.nonoptical_otf` délègue le calcul à
         `eoqual.core.optics.mtf.nonoptical_otf` (noyau commun avec
