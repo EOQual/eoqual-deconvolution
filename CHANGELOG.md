@@ -4,6 +4,13 @@ Versions publiées et contenu de chacune.
 
 ## Version History
 
+Non publié
+
+:   -   `psf.nonoptical_otf` délègue le calcul à
+        `eoqual.core.optics.mtf.nonoptical_otf` (noyau commun avec
+        eoqual-phaseretrieval) ; PSF inchangées à l'arrondi près.
+    -   eoqual-core épinglé sur v0.9.0.
+
 0.7.0 (2026-12-21)
 
 :   -   **Documentation** : `aveugle.md` §8.2.5 distingue les deux

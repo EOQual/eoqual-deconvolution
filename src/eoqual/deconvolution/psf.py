@@ -40,6 +40,7 @@ import numpy as np
 from scipy import ndimage
 
 from eoqual.core.fourier.kernel import convolve_circular
+from eoqual.core.optics.mtf import nonoptical_otf as _core_nonoptical_otf
 from eoqual.core.optics.psf import airy_radius_px, annular_airy, integrated_profile, supersampled_coverage
 from eoqual.core.optics.pupil import NOLL_NAMES, pupil_mask
 from eoqual.core.optics.wavefront import focal_shift_to_defocus
@@ -728,25 +729,14 @@ def nonoptical_otf(n_fft, oversample, jitter_sigma, smear_length, smear_angle, d
     FTO du flou hors optique sur une grille fine ``n_fft × n_fft`` (fréquences
     de ``np.fft.fftfreq``, pas ``p / oversample``) : jitter et diffusion
     gaussiens ``exp(−2π² σ² f²)``, filé ``sinc(L · f_∥)`` dans la direction
-    ``smear_angle`` ; longueurs en pixels du détecteur. ``None`` si tout est nul.
+    ``smear_angle`` ; longueurs en pixels du détecteur. ``None`` si tout est
+    nul. Calcul : :func:`eoqual.core.optics.mtf.nonoptical_otf`.
     """
     if jitter_sigma <= 0 and smear_length <= 0 and diffusion_sigma <= 0:
         return None
-    fy = np.fft.fftfreq(n_fft)[:, None]
-    fx = np.fft.fftfreq(n_fft)[None, :]
-    otf = np.ones((n_fft, n_fft))
-    if jitter_sigma > 0:
-        s = jitter_sigma * oversample
-        otf = otf * np.exp(-2 * np.pi**2 * s**2 * (fy**2 + fx**2))
-    if diffusion_sigma > 0:
-        s = diffusion_sigma * oversample
-        otf = otf * np.exp(-2 * np.pi**2 * s**2 * (fy**2 + fx**2))
-    if smear_length > 0:
-        length = smear_length * oversample
-        otf = otf * np.sinc(length * (fx * np.cos(smear_angle) + fy * np.sin(smear_angle)))
-    return otf
-
-
+    return _core_nonoptical_otf(n_fft, oversample, jitter_sigma=max(jitter_sigma, 0.0),
+                                smear_length=max(smear_length, 0.0), smear_angle=smear_angle,
+                                diffusion_sigma=max(diffusion_sigma, 0.0))
 
 
 def wavefront_rms(zernike, obscuration: float = 0.0, *, spiders: int = 0, spider_width: float = 0.0,
