@@ -10,6 +10,7 @@ Non publié
         `eoqual.core.optics.mtf.nonoptical_otf` (noyau commun avec
         eoqual-phaseretrieval) ; PSF inchangées à l'arrondi près.
     -   eoqual-core épinglé sur v0.9.0.
+    -   eoqual-metrics épinglé sur v1.3.3 (même version d'eoqual-core).
 
 0.7.0 (2026-12-21)
 
