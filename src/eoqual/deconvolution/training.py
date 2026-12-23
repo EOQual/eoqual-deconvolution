@@ -41,7 +41,8 @@ from .scenes import load_training_images
 try:
     from eoqual.neural.torch_utils import require_torch
     from eoqual.neural.unrolled.training import TrainingConfig as _NeuralConfig
-    from eoqual.neural.unrolled.training import evaluate_usrnet, fit_usrnet
+    from eoqual.neural.unrolled.training import evaluate_usrnet as _evaluate_usrnet
+    from eoqual.neural.unrolled.training import fit_usrnet
 except ImportError as exc:  # pragma: no cover - dépend de l'environnement
     raise ImportError("Le réentraînement d'USRNet nécessite eoqual-neural : "
                       "pip install 'eoqual-deconvolution[deep]'") from exc
@@ -50,6 +51,16 @@ torch = require_torch()
 
 __all__ = ["PSFSampler", "NoiseSampler", "TrainingConfig", "PatchSampler", "load_training_images",
            "train_usrnet", "evaluate_usrnet"]
+
+
+def evaluate_usrnet(model, sampler, n: int, device) -> float:
+    """
+    PSNR moyen (dB, dynamique 1) d'USRNet sur ``n`` paires du tireur de
+    validation ``sampler`` (``batch(n, device)``), à tirage fixe pour
+    comparer des itérations. Délègue à eoqual-neural
+    (``eoqual.neural.unrolled.training.evaluate_usrnet``).
+    """
+    return _evaluate_usrnet(model, sampler, n, device)
 
 
 # ---------------------------------------------------------------------------

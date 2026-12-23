@@ -4,7 +4,7 @@ Versions publiées et contenu de chacune.
 
 ## Version History
 
-Non publié
+0.7.2 (2026-12-23)
 
 :   -   Exemples `blind_optics_benchmark.py`, `usrnet_benchmark.py`,
         `wiener_hunt_benchmark.py` et `train_usrnet.py` : l'image se
@@ -13,6 +13,9 @@ Non publié
         groupe de dépendances optionnel `examples`). Les bancs ne lisent
         plus que l'extrait 2048 × 2048 du coin haut gauche, le seul
         utilisé : résultats inchangés.
+    -   `training.evaluate_usrnet` : fonction documentée qui délègue à
+        eoqual-neural (elle était réexportée telle quelle) ; même
+        comportement, et l'API se publie sans avertissement.
 
 0.7.1 (2026-12-22)
 
