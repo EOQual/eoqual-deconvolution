@@ -12,6 +12,11 @@ Scènes : « astronaut » (scikit-image) et, si ``IMAGE.tif`` est donnée
 réduits d'un facteur 4 (moyenne 2×2 puis un pixel sur deux : scène nette
 à l'échelle du pixel, sans flou propre marqué).
 
+L'image se donne par son chemin, ou par son nom dans le catalogue
+d'eoqual-images (``examples/_images.py``, variable ``EOQUAL_IMAGES``, par
+exemple ``capitole_2048``) ; seul l'extrait 2048 × 2048 du coin haut
+gauche est lu, le seul utilisé.
+
 Instrument : Q = 1, obturation 0.3, jitter 0.35 px connu (fixé), cinq
 cas d'aberrations inconnues, bruit σ = 0.003 et 0.01.
 
@@ -29,10 +34,15 @@ le repliement.
 from __future__ import annotations
 
 import argparse
+import sys
 import time
+from pathlib import Path
 
 import numpy as np
 from skimage import color, data
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _images  # noqa: E402  (fichier ou image du catalogue d'eoqual-images)
 
 from eoqual.deconvolution import deconvolve
 from eoqual.deconvolution.backends.optics_blind import OpticalModel, optics_blind_deconvolve
@@ -57,9 +67,7 @@ def psnr(a, b):
 
 
 def _gray(path):
-    import tifffile
-
-    rgb = tifffile.imread(path)[..., :3].astype(np.float64) / 255.0
+    rgb = _images.read_rgb8(path, (0, 0, 2048, 2048)).astype(np.float64) / 255.0
     return (rgb**2.2) @ np.array([0.2126, 0.7152, 0.0722])                # luminance linéaire
 
 
@@ -86,7 +94,7 @@ def fine_scenes(path=None):
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("image", nargs="?", help="orthophotographie RVB 8 bits (TIFF)")
+    ap.add_argument("image", nargs="?", help="orthophotographie RVB 8 bits (TIFF), ou nom du catalogue d'eoqual-images")
     ap.add_argument("--sensor", action="store_true", help="capteur échantillonné, avec repliement")
     args = ap.parse_args()
     o = O if args.sensor else 5

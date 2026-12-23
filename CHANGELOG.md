@@ -4,6 +4,16 @@ Versions publiées et contenu de chacune.
 
 ## Version History
 
+Non publié
+
+:   -   Exemples `blind_optics_benchmark.py`, `usrnet_benchmark.py`,
+        `wiener_hunt_benchmark.py` et `train_usrnet.py` : l'image se
+        donne aussi par son nom dans le catalogue d'eoqual-images
+        (`capitole_2048`), lue par fenêtre (`examples/_images.py`,
+        groupe de dépendances optionnel `examples`). Les bancs ne lisent
+        plus que l'extrait 2048 × 2048 du coin haut gauche, le seul
+        utilisé : résultats inchangés.
+
 0.7.1 (2026-12-22)
 
 :   -   `psf.nonoptical_otf` délègue le calcul à

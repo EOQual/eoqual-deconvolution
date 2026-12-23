@@ -177,7 +177,10 @@ Moyennes : `wiener_hunt` 30.70, `tikhonov` 30.67, `wiener` 30.64,
 ## 7. Déconvolution aveugle contrainte par l'optique — PSNR (dB)
 
 `python examples/blind_optics_benchmark.py IMAGE.tif` ([référence
-§8.2.7](aveugle.md)) : Q = 1, obturation 0.3, jitter vrai 0.35 px (fixé sauf dans le
+§8.2.7](aveugle.md) ; `IMAGE.tif` : orthophotographie RVB 8 bits, dont
+seul l'extrait 2048 × 2048 du coin haut gauche est utilisé, ou nom d'une
+image du catalogue d'[eoqual-images](https://github.com/EOQual/eoqual-images),
+par exemple `capitole_2048`) : Q = 1, obturation 0.3, jitter vrai 0.35 px (fixé sauf dans le
 cas « jitter libre »), restauration TV (`tv_primal_dual`) avec la PSF
 indiquée ; « urbain » et « parc » : orthophotographie réduite d'un
 facteur 4 (moyenne 2 × 2 puis un pixel sur deux). Colonnes `evidence` et

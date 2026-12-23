@@ -10,6 +10,9 @@ Réentraînement (réglage fin) d'USRNet sur des PSF d'instrument
 
 Avec ``--image`` et ``--split``, une seule grande image est coupée en deux
 bandes horizontales disjointes : entraînement en haut, validation en bas.
+Chaque image (``--train``, ``--val``, ``--image``) se donne par son chemin,
+ou par son nom dans le catalogue d'eoqual-images (``examples/_images.py``,
+variable ``EOQUAL_IMAGES``), lue alors entière.
 
 Le fichier de configuration (JSONC) décrit l'instrument (lois des PSF et du
 bruit) et l'entraînement ; voir ``examples/train_usrnet.jsonc``. À la fin,
@@ -21,9 +24,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _images  # noqa: E402  (fichier ou image du catalogue d'eoqual-images)
 
 from eoqual.deconvolution import deconvolve
 from eoqual.deconvolution.training import (
@@ -78,13 +85,15 @@ def main() -> None:
     conf = load_jsonc(args.config)
     cfg = make_config(conf, args.out)
     prep = conf.get("images", {})
+    # Noms du catalogue : lus en RVB 8 bits, que load_training_images traite comme un fichier.
+    src = lambda items: [_images.read_rgb8(p) if _images.is_catalog_name(p) else p for p in items]  # noqa: E731
     if args.image:
-        full = load_training_images([args.image], gamma=prep.get("gamma"), reduce=prep.get("reduce", 1))[0]
+        full = load_training_images(src([args.image]), gamma=prep.get("gamma"), reduce=prep.get("reduce", 1))[0]
         cut = int(args.split * full.shape[0])
         tr, va = [full[:cut]], [full[cut:]]
     else:
-        tr = load_training_images(args.train, gamma=prep.get("gamma"), reduce=prep.get("reduce", 1))
-        va = load_training_images(args.val, gamma=prep.get("gamma"), reduce=prep.get("reduce", 1))
+        tr = load_training_images(src(args.train), gamma=prep.get("gamma"), reduce=prep.get("reduce", 1))
+        va = load_training_images(src(args.val), gamma=prep.get("gamma"), reduce=prep.get("reduce", 1))
     ckpt = train_usrnet(tr, va, cfg)
     rows, mean = evaluate(va, cfg, ckpt)
     out = Path(cfg.out_dir)
