@@ -71,12 +71,29 @@
   le pixel et décimation), bruitée (``Var = a + b·L`` : gaussien ``√a``
   et Poisson de gain ``1/b``) puis quantifiée. À Q < 2, les fréquences de
   la scène au-delà de Nyquist se replient dans l'image comme sur un vrai
-  capteur, ce que ``simulate_observation`` ne représente pas. Validation
-  (``tests/test_simulate_sensor.py``) : un Dirac au sous-pixel central
-  d'un pixel redonne ``optical_psf`` à 1e-14 près ; une sinusoïde à 0,7
-  cycle/pixel ressort à 0,3 cycle/pixel avec l'amplitude attendue (FTO
-  fine × noyau de Dirichlet de la moyenne par blocs, 1e-9 en relatif) ;
-  variance du bruit à 5 incertitudes-types (30 graines).
+  capteur, ce que ``simulate_observation`` ne représente pas.
+  ``oversample`` peut être pair (pas au sol multiple pair de celui de la
+  scène) : le centre du pixel tombe alors entre deux échantillons fins.
+  ``optical_psf_fine`` reste centrée sur un échantillon (l'image d'un
+  point de la scène est centrée sur lui : origine de la convolution), et
+  ``optical_psf``, image d'un point au centre d'un pixel, est calculée
+  décalée d'un demi-échantillon par une rampe de phase dans la pupille
+  (sans interpolation) ; elle n'est alors pas la somme des blocs de la PSF
+  fine. Confondre les deux décalerait l'image d'un demi-échantillon fin
+  par rapport à sa PSF du détecteur, soit 5 à 13 % d'écart sur cette PSF
+  (``oversample`` de 10 à 4). L'intégration sur le pixel par somme de
+  blocs est la règle du point milieu : écart de la PSF du détecteur à sa
+  limite de 0,2 / ``oversample²`` (jitter 0,3 px) à 0,3 /
+  ``oversample²`` (sans jitter), soit 2 à 3,4 % à ``oversample`` = 3.
+  Validation (``tests/test_simulate_sensor.py``) : un Dirac au
+  sous-pixel central d'un pixel redonne ``optical_psf`` à 1e-14 près
+  (``oversample`` impair) ; un carré couvrant un pixel, flouté par une PSF
+  centrosymétrique, donne une image symétrique autour de ce pixel
+  (``oversample`` de 2 à 10, pairs et impairs, 1e-12) ; écart à une
+  grille très fine sous 0,25 / ``oversample²`` (de 3 à 10) ; une
+  sinusoïde à 0,7 cycle/pixel ressort à 0,3 cycle/pixel avec l'amplitude
+  attendue (FTO fine × noyau de Dirichlet de la moyenne par blocs, 1e-9
+  en relatif) ; variance du bruit à 5 incertitudes-types (30 graines).
 - **Loi des PSF d'un instrument** (``instrument.py``, sans PyTorch) :
   ``InstrumentPSFSampler`` tire des PSF à vérité connue pour
   l'identification de la PSF et la restauration. Chaque tirage
@@ -188,5 +205,6 @@ connus).
 | ``test_usrnet.py`` | OTF = ``psf2otf``, module de données = formule fermée de Wiener–Tikhonov, lois de tirage, entraînement depuis zéro et rechargement ; avec les poids publiés (marqueur ``deep``) : nombre de paramètres, gain sur Tikhonov, marge inconnue sur bougé (> miroir + 10 dB, > TV), lignes masquées |
 | ``test_pnp.py`` | débruiteur fourni, ``tv_chambolle``, ``nl_ridge`` ; ``drunet`` (marqueur ``deep``) |
 | ``test_blind.py`` | PSF estimée plus proche de la vraie que le Dirac, gain positif |
+| ``test_simulate_sensor.py`` | simulateur à repliement : Dirac, centrage pour ``oversample`` pair et impair, convergence de l'intégration sur le pixel, sinusoïde repliée, bruit et quantification |
 | ``test_optics.py`` | ``optical_psf`` = Airy analytique, FTM sous la diffraction, symétrie ``φ → −φ``, défocalisation physique, bande spectrale ; Wiener–Hunt (σ estimé, égal à Tikhonov à λ imposé, critère profilé) ; ``blind_optics`` (validation du modèle, défocalisation retrouvée, tuiles, modèles de champ) |
 | ``test_plotting.py``, ``test_examples.py`` | figures, exemples (dont le tutoriel) |

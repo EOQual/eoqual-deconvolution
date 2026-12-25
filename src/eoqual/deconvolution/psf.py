@@ -461,8 +461,11 @@ def optical_psf(
         Côté du support (impair) ; défaut : six anneaux noirs plus
         ``3·jitter_sigma``, au moins 9.
     oversample : int, default 5
-        Sur-échantillonnage (impair) de la grille focale avant intégration
-        sur le pixel.
+        Sur-échantillonnage de la grille focale avant intégration sur le
+        pixel. Pair : le centre du pixel tombe entre deux échantillons
+        fins, et la PSF est calculée décalée d'un demi-échantillon fin
+        (rampe de phase dans la pupille, sans interpolation) avant la
+        somme des blocs, pour rester centrée sur le pixel central.
     pupil_samples : int, optional
         Nombre d'échantillons sur le diamètre de la pupille ; défaut :
         au moins 48 et assez pour que la période de la PSF calculée par
@@ -503,15 +506,23 @@ def optical_psf_fine(
     """
     Même PSF que :func:`optical_psf`, **avant intégration sur le pixel**,
     sur la grille fine de pas ``p / oversample`` : côté ``size ·
-    oversample`` (impair), somme 1, centre au sous-pixel central du pixel
-    central.
+    oversample``, somme 1, centrée sur l'échantillon d'indice ``size ·
+    oversample // 2`` (origine de la convolution de
+    :func:`eoqual.deconvolution.simulate.blur`) : le sous-pixel central du
+    pixel central si ``oversample`` est impair. S'il est pair, le centre du
+    pixel tombe entre deux échantillons : cette PSF reste centrée sur un
+    échantillon (un point de la scène fine a son image centrée sur lui), et
+    la somme de ses blocs est la PSF du détecteur décalée d'un
+    demi-échantillon fin ; :func:`optical_psf` la calcule centrée sur le
+    pixel. Sa première ligne et sa première colonne, sans symétrique
+    autour de ce centre, sont alors nulles.
 
     Sert à simuler une image avec repliement (scène fine floutée par cette
     PSF puis intégrée sur le pixel et décimée,
     :func:`eoqual.deconvolution.simulate.simulate_sensor_image`) et à
-    fournir à la récupération de phase une PSF suréchantillonnée. La
-    somme des blocs ``oversample × oversample`` redonne exactement
-    :func:`optical_psf` (à la normalisation près).
+    fournir à la récupération de phase une PSF suréchantillonnée. Pour
+    ``oversample`` impair, la somme des blocs ``oversample × oversample``
+    redonne exactement :func:`optical_psf` (à la normalisation près).
 
     Les paramètres sont ceux de :func:`optical_psf` ; ``jitter_sigma``,
     ``smear_length`` et ``diffusion_sigma`` restent en pixels du
@@ -525,7 +536,8 @@ def optical_psf_fine(
     """
     out, _, _ = _optical_fine(
         sampling, zernike, obscuration, jitter_sigma, weights, size, oversample, pupil_samples,
-        (spiders, spider_width, spider_angle), smear_length, smear_angle, diffusion_sigma)
+        (spiders, spider_width, spider_angle), smear_length, smear_angle, diffusion_sigma,
+        pixel_centered=False)
     out = np.clip(out, 0, None)
     return out / out.sum()
 
@@ -552,6 +564,13 @@ class PlanTerm:
     basis : np.ndarray
         Modes de Zernike ``(K, n_fft, n_fft)`` dans l'ordre de
         ``OpticalPSFPlan.modes``.
+    tilt : np.ndarray or None
+        Rampe de phase ``(n_fft, n_fft)`` [rad], même centre que ``mask``,
+        qui décale la PSF d'un demi-échantillon fin vers les indices
+        décroissants sur chaque axe ; présente quand ``oversample`` est pair
+        (le centre du pixel tombe alors entre deux échantillons fins),
+        ``None`` sinon. Appliquée pour la PSF du détecteur, pas pour la
+        PSF fine (centrée sur un échantillon, :func:`optical_psf_fine`).
     """
 
     weight: float
@@ -560,6 +579,7 @@ class PlanTerm:
     n_fft: int
     mask: np.ndarray
     basis: np.ndarray
+    tilt: np.ndarray | None = None
 
 
 @dataclass
@@ -607,12 +627,13 @@ class OpticalPSFPlan:
         PSF du détecteur (ou fine si ``fine``) pour les coefficients
         ``coeffs`` (un par mode de ``modes``, en ondes) ; identique à
         :func:`optical_psf` / :func:`optical_psf_fine` aux mêmes
-        paramètres.
+        paramètres (``oversample`` pair : voir ces fonctions pour le
+        centrage).
         """
         coeffs = np.zeros(len(self.modes)) if coeffs is None else np.asarray(coeffs, dtype=np.float64)
         if coeffs.shape != (len(self.modes),):
             raise ValueError(f"{len(self.modes)} coefficients attendus (modes {self.modes}).")
-        out = _evaluate_plan(self, coeffs, jitter_sigma, smear_length, diffusion_sigma)
+        out = _evaluate_plan(self, coeffs, jitter_sigma, smear_length, diffusion_sigma, pixel_centered=not fine)
         out = np.clip(out, 0, None)
         if fine:
             return out / out.sum()
@@ -657,8 +678,9 @@ def optical_psf_plan(
     w = np.ones(qs.size) if weights is None else np.asarray(weights, dtype=np.float64)
     if w.shape != qs.shape or np.any(w < 0) or w.sum() <= 0:
         raise ValueError("weights doit avoir la taille de sampling, positif, de somme non nulle.")
-    if oversample < 1 or oversample % 2 == 0:
-        raise ValueError("oversample doit être un entier impair ≥ 1.")
+    if int(oversample) != oversample or oversample < 1:
+        raise ValueError("oversample doit être un entier ≥ 1.")
+    oversample = int(oversample)
     if not 0.0 <= obscuration < 1.0:
         raise ValueError("obscuration doit être dans [0, 1[.")
     if spiders < 0 or spider_width < 0:
@@ -683,16 +705,30 @@ def optical_psf_plan(
         diameter = n_fft / (oversample * q)           # un pixel focal fin = p / oversample
         mask, basis = _pupil_and_basis(n_fft, diameter, obscuration, nterms,
                                        (spiders, spider_width, spider_angle))
-        terms.append(PlanTerm(float(wk), float(q), float(2 * np.pi * qs[0] / q), n_fft, mask, basis[idx]))
+        tilt = None
+        if oversample % 2 == 0:
+            # centre du pixel entre deux échantillons fins : PSF décalée de −1/2 échantillon sur chaque axe
+            yy, xx = np.indices((n_fft, n_fft)) - n_fft // 2
+            tilt = -np.pi * (yy + xx) / n_fft
+        terms.append(PlanTerm(float(wk), float(q), float(2 * np.pi * qs[0] / q), n_fft, mask, basis[idx], tilt))
     return OpticalPSFPlan(modes, n, int(oversample), float(smear_angle), terms)
 
 
-def _evaluate_plan(plan: OpticalPSFPlan, coeffs, jitter_sigma, smear_length, diffusion_sigma) -> np.ndarray:
-    """PSF sur la grille fine, avant mise à 0 des négatifs et intégration sur le pixel."""
+def _evaluate_plan(plan: OpticalPSFPlan, coeffs, jitter_sigma, smear_length, diffusion_sigma,
+                   pixel_centered: bool = True) -> np.ndarray:
+    """
+    PSF sur la grille fine, avant mise à 0 des négatifs et intégration sur
+    le pixel. ``oversample`` pair : centrée au centre du pixel central
+    (entre deux échantillons, rampe ``tilt``) si ``pixel_centered``, sur
+    l'échantillon d'indice ``fine_n // 2`` sinon (origine de la convolution
+    de :func:`eoqual.deconvolution.simulate.blur`).
+    """
     fine_n = plan.fine_n
     out = np.zeros((fine_n, fine_n))
     for t in plan.terms:
         phase = t.phase_scale * np.tensordot(coeffs, t.basis, axes=(0, 0)) if coeffs.size else 0.0
+        if t.tilt is not None and pixel_centered:
+            phase = phase + t.tilt
         amplitude = np.fft.fft2(np.fft.ifftshift(t.mask * np.exp(1j * phase)))
         psf = np.abs(amplitude) ** 2
         otf = nonoptical_otf(t.n_fft, plan.oversample, jitter_sigma, smear_length, plan.smear_angle,
@@ -700,14 +736,20 @@ def _evaluate_plan(plan: OpticalPSFPlan, coeffs, jitter_sigma, smear_length, dif
         if otf is not None:
             psf = np.fft.ifft2(np.fft.fft2(psf) * otf).real
         psf = np.fft.fftshift(psf)
-        c = t.n_fft // 2
-        crop = psf[c - fine_n // 2 : c + fine_n // 2 + 1, c - fine_n // 2 : c + fine_n // 2 + 1]
+        c, lo = t.n_fft // 2, fine_n // 2
+        hi = lo + fine_n % 2      # fine_n pair : centre en c − 1/2 (rampe ``tilt``) ou en c, indice lo du recadrage
+        crop = psf[c - lo : c + hi, c - lo : c + hi]
+        if fine_n % 2 == 0 and not (t.tilt is not None and pixel_centered):
+            # centre sur l'échantillon lo : première ligne et première colonne sans symétrique, mises à 0
+            crop = crop.copy()
+            crop[0, :] = 0.0
+            crop[:, 0] = 0.0
         out += t.weight * crop / psf.sum()
     return out
 
 
 def _optical_fine(sampling, zernike, obscuration, jitter_sigma, weights, size, oversample, pupil_samples,
-                  spiders, smear_length, smear_angle, diffusion_sigma):
+                  spiders, smear_length, smear_angle, diffusion_sigma, pixel_centered=True):
     """PSF sur la grille fine (avant clip et intégration), côté ``n`` du détecteur, ``oversample``."""
     for name, v in (("jitter_sigma", jitter_sigma), ("smear_length", smear_length),
                     ("diffusion_sigma", diffusion_sigma)):
@@ -721,7 +763,8 @@ def _optical_fine(sampling, zernike, obscuration, jitter_sigma, weights, size, o
     plan = optical_psf_plan(sampling, modes=range(1, coeffs.size + 1), obscuration=obscuration, weights=weights,
                             size=size, oversample=oversample, pupil_samples=pupil_samples, spiders=spiders[0],
                             spider_width=spiders[1], spider_angle=spiders[2], smear_angle=smear_angle)
-    return _evaluate_plan(plan, coeffs, jitter_sigma, smear_length, diffusion_sigma), plan.size, plan.oversample
+    return (_evaluate_plan(plan, coeffs, jitter_sigma, smear_length, diffusion_sigma, pixel_centered), plan.size,
+            plan.oversample)
 
 
 def nonoptical_otf(n_fft, oversample, jitter_sigma, smear_length, smear_angle, diffusion_sigma):

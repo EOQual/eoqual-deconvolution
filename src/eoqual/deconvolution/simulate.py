@@ -117,8 +117,8 @@ def simulate_sensor_image(
     le pixel, facteur de remplissage 1, et décimation), bruit, puis
     quantification.
 
-    Une scène réduite à un Dirac d'amplitude ``oversample²`` placé au
-    sous-pixel central d'un pixel donne exactement
+    ``oversample`` impair : une scène réduite à un Dirac d'amplitude
+    ``oversample²`` placé au sous-pixel central d'un pixel donne exactement
     :func:`eoqual.deconvolution.psf.optical_psf` centrée sur ce pixel
     (``psf_fine`` venant d':func:`~eoqual.deconvolution.psf.optical_psf_fine`
     avec le même ``oversample``).

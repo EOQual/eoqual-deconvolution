@@ -4,6 +4,22 @@ Versions publiées et contenu de chacune.
 
 ## Version History
 
+0.8.0 (2026-12-25)
+
+:   -   `optical_psf`, `optical_psf_fine`, `optical_psf_plan` et
+        `InstrumentPSFSampler` acceptent un `oversample` **pair** (pas
+        au sol multiple pair de celui de la scène, par exemple 20 cm
+        pour une scène à 5 cm). La PSF fine reste centrée sur un
+        échantillon, origine de la convolution de
+        `simulate_sensor_image` ; la PSF du détecteur, image d'un point
+        au centre d'un pixel, est calculée décalée d'un demi-échantillon
+        (rampe de phase dans la pupille, `PlanTerm.tilt`). Résultats
+        inchangés pour `oversample` impair. `system_psf` reste limitée à
+        `oversample` impair.
+    -   Tests : centrage de l'image et de la PSF pour `oversample` de 2
+        à 10 ; convergence de l'intégration sur le pixel en
+        0,25 / `oversample²`.
+
 0.7.2 (2026-12-23)
 
 :   -   Exemples `blind_optics_benchmark.py`, `usrnet_benchmark.py`,

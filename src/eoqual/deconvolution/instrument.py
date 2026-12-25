@@ -200,8 +200,11 @@ class InstrumentPSFSampler:
         if fine:
             draw.psf_fine = optical_psf_fine(draw.sampling, **kw).astype(np.float32)
             o, n = self.oversample, self.size
-            det = draw.psf_fine.astype(np.float64).reshape(n, o, n, o).sum(axis=(1, 3))
-            draw.psf = (det / det.sum()).astype(np.float32)
+            if o % 2:
+                det = draw.psf_fine.astype(np.float64).reshape(n, o, n, o).sum(axis=(1, 3))
+                draw.psf = (det / det.sum()).astype(np.float32)
+            else:   # PSF fine centrée sur un échantillon, pas sur le pixel : PSF du détecteur recalculée
+                draw.psf = optical_psf(draw.sampling, **kw).astype(np.float32)
         else:
             draw.psf = optical_psf(draw.sampling, **kw).astype(np.float32)
         return draw

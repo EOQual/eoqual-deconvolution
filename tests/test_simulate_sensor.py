@@ -24,6 +24,44 @@ def test_dirac_redonne_optical_psf():
     assert y.sum() == pytest.approx(1.0)
 
 
+@pytest.mark.parametrize("o", [2, 3, 4, 6, 10])
+def test_sur_echantillonnage_pair_ou_impair_centrage(o):
+    """PSF centrosymétrique (modes pairs, jitter, sans filé) : la PSF du
+    détecteur est symétrique autour du pixel central ; la PSF fine l'est
+    autour de l'échantillon ``n·o // 2`` (origine de la convolution) ; un
+    carré lumineux couvrant exactement un pixel donne une image symétrique
+    autour de ce pixel, pour ``o`` pair comme impair."""
+    kw = dict(zernike={4: 0.12, 6: 0.04, 11: 0.02}, obscuration=0.3, jitter_sigma=0.2, size=11, oversample=o)
+    det = optical_psf(1.0, **kw)
+    np.testing.assert_allclose(det, det[::-1, ::-1], atol=1e-14)
+    h = optical_psf_fine(1.0, **kw)
+    assert h.shape == (11 * o, 11 * o)
+    s0 = (11 * o + 1) % 2                    # taille paire : symétrie autour de l'indice n·o // 2
+    np.testing.assert_allclose(h[s0:, s0:], h[s0:, s0:][::-1, ::-1], atol=1e-14)
+    n, r = 41, 20
+    scene = np.zeros((n * o, n * o))
+    scene[r * o : (r + 1) * o, r * o : (r + 1) * o] = 1.0
+    y = simulate_sensor_image(scene, h, o)[r - 8 : r + 9, r - 8 : r + 9]
+    np.testing.assert_allclose(y, y[::-1, ::-1], atol=1e-12)
+
+
+def test_psf_du_detecteur_converge_avec_le_sur_echantillonnage():
+    """La somme des blocs approche l'intégrale sur le pixel (règle du point
+    milieu) : écart à une grille très fine en O(1/o²), pairs et impairs
+    confondus. Borne : 0,25 / o², au-dessus de l'écart mesuré (0,19 à 0,20 /
+    o² de o = 3 à 10 pour ce front d'onde). Pour ``o`` pair, une PSF du
+    détecteur décalée d'un demi-échantillon fin (centrée sur un échantillon
+    et non sur le pixel) s'écarterait en O(1/o), au-dessus de la borne."""
+    rng = np.random.default_rng(SEED)
+    z = {4: 0.1, 5: 0.03, 7: 0.02, 8: -0.03, 11: 0.02}
+    z = {j: a * rng.uniform(0.5, 1.5) for j, a in z.items()}
+    kw = dict(zernike=z, obscuration=0.3, jitter_sigma=0.3, size=15)
+    ref = optical_psf(1.0, oversample=21, **kw)
+    for o in range(3, 11):
+        h = optical_psf(1.0, oversample=o, **kw)
+        assert np.linalg.norm(h - ref) / np.linalg.norm(ref) < 0.25 / o**2
+
+
 def test_repliement_d_une_sinusoide_au_dela_de_nyquist():
     """Une sinusoïde à 0,7 cycle/pixel (au-delà de Nyquist) ressort à
     0,3 cycle/pixel, d'amplitude |H_fine(0,7)| × transfert de la moyenne
